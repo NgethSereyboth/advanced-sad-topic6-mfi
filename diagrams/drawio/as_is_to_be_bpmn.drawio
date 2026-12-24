@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="app.diagrams.net" agent="MFI-D04-D14 DrawIO Builder" version="24.7.17" type="device">
+  <diagram id="asis-bpmn" name="As-Is BPMN (Paper &amp; Bottlenecks)">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="lane-as-0" value="Rural Borrower" style="swimlane;horizontal=1;startSize=26;whiteSpace=wrap;html=1;fillColor=#dbe4f0;strokeColor=#1F3864;swimlaneFillColor=#f8fafc;fontStyle=1;fontColor=#1F3864;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="60" width="1540" height="185" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-as-1" value="Field Credit Officer (Paper)" style="swimlane;horizontal=1;startSize=26;whiteSpace=wrap;html=1;fillColor=#dbe4f0;strokeColor=#1F3864;swimlaneFillColor=#f8fafc;fontStyle=1;fontColor=#1F3864;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="245" width="1540" height="185" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-as-2" value="Branch Data Entry" style="swimlane;horizontal=1;startSize=26;whiteSpace=wrap;html=1;fillColor=#dbe4f0;strokeColor=#1F3864;swimlaneFillColor=#f8fafc;fontStyle=1;fontColor=#1F3864;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="430" width="1540" height="185" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-as-3" value="Branch Underwriter &amp; Credit Committee" style="swimlane;horizontal=1;startSize=26;whiteSpace=wrap;html=1;fillColor=#dbe4f0;strokeColor=#1F3864;swimlaneFillColor=#f8fafc;fontStyle=1;fontColor=#1F3864;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="615" width="1540" height="185" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-as-4" value="Finance / Treasury" style="swimlane;horizontal=1;startSize=26;whiteSpace=wrap;html=1;fillColor=#dbe4f0;strokeColor=#1F3864;swimlaneFillColor=#f8fafc;fontStyle=1;fontColor=#1F3864;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="800" width="1540" height="185" as="geometry" />
+        </mxCell>
+        <mxCell id="as-a1" value="Submit paper loan request &amp; KYC" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#fff4d6;strokeColor=#B7791F;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="340" y="120" width="220" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="as-a2" value="Wait 10 days for manual decision" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#fff4d6;strokeColor=#B7791F;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1300" y="120" width="220" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="as-b1" value="Collect paper KYC, photos &amp; consent" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#fff4d6;strokeColor=#B7791F;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="600" y="305" width="220" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="as-b2" value="Deliver paper folder to branch office" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#fff4d6;strokeColor=#B7791F;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="880" y="305" width="220" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="as-c1" value="Manual data re-entry into branch spreadsheet&#xa;BOTTLENECK: 10-day delay" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#fde2e1;strokeColor=#C0392B;strokeWidth=3;fontColor=#7B1D16;fontStyle=1;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="880" y="490" width="240" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="as-c2" value="Branch-specific DTI spreadsheet&#xa;BOTTLENECK: ~18% variance" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#fde2e1;strokeColor=#C0392B;strokeWidth=3;fontColor=#7B1D16;fontStyle=1;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1160" y="490" width="220" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="as-c3" value="File paper documents physically" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#fff4d6;strokeColor=#B7791F;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1410" y="490" width="160" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="as-d1" value="Manual credit review &amp; committee sign-off" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#fff4d6;strokeColor=#B7791F;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1050" y="675" width="220" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="as-d2" value="Manual approval note on paper file" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#fff4d6;strokeColor=#B7791F;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1320" y="675" width="220" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="as-e1" value="Manual weekly repayment collection" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#fff4d6;strokeColor=#B7791F;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="860" y="860" width="220" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="as-e2" value="End-of-week manual reconciliation&#xa;BOTTLENECK: 3-5 day lag" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#fde2e1;strokeColor=#C0392B;strokeWidth=3;fontColor=#7B1D16;fontStyle=1;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1120" y="860" width="230" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="as-e3" value="Manual ledger update &amp; receipt filing" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#fff4d6;strokeColor=#B7791F;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1390" y="860" width="200" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="eas-1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;" edge="1" parent="1" source="as-a1" target="as-b1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eas-2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;" edge="1" parent="1" source="as-b1" target="as-b2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eas-3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;" edge="1" parent="1" source="as-b2" target="as-c1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eas-4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;" edge="1" parent="1" source="as-c1" target="as-c2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eas-5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;" edge="1" parent="1" source="as-c2" target="as-c3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eas-6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;" edge="1" parent="1" source="as-c2" target="as-d1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eas-7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;" edge="1" parent="1" source="as-d1" target="as-d2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eas-8" value="10-day delay" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;" edge="1" parent="1" source="as-d2" target="as-a2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eas-9" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;" edge="1" parent="1" source="as-d2" target="as-e1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eas-10" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;" edge="1" parent="1" source="as-e1" target="as-e2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eas-11" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;" edge="1" parent="1" source="as-e2" target="as-e3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eas-fb" value="Errors &amp; missing receipts" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;dashed=1;strokeColor=#C0392B;fontColor=#C0392B;fontStyle=1;" edge="1" parent="1" source="as-e2" target="as-c1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="as-bnr" value="BOTTLENECK SUMMARY: 10-day manual re-entry delay  |  ~18% branch DTI variance  |  3-5 day manual reconciliation lag" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fde2e1;strokeColor=#C0392B;strokeWidth=2;fontStyle=1;fontColor=#7B1D16;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="80" y="1000" width="1460" height="50" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="tobe-bpmn" name="To-Be BPMN (Automated MFI Lifecycle)">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="lane-tb-0" value="Rural Borrower" style="swimlane;horizontal=1;startSize=26;whiteSpace=wrap;html=1;fillColor=#dbe4f0;strokeColor=#1F3864;swimlaneFillColor=#f8fafc;fontStyle=1;fontColor=#1F3864;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="1540" height="155" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-tb-1" value="Field Credit Officer (Offline Edge)" style="swimlane;horizontal=1;startSize=26;whiteSpace=wrap;html=1;fillColor=#dbe4f0;strokeColor=#1F3864;swimlaneFillColor=#f8fafc;fontStyle=1;fontColor=#1F3864;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="195" width="1540" height="155" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-tb-2" value="Automated Sync &amp; Underwriting Engine" style="swimlane;horizontal=1;startSize=26;whiteSpace=wrap;html=1;fillColor=#dbe4f0;strokeColor=#1F3864;swimlaneFillColor=#f8fafc;fontStyle=1;fontColor=#1F3864;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="350" width="1540" height="155" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-tb-3" value="Branch Underwriter &amp; Risk / Credit Committee" style="swimlane;horizontal=1;startSize=26;whiteSpace=wrap;html=1;fillColor=#dbe4f0;strokeColor=#1F3864;swimlaneFillColor=#f8fafc;fontStyle=1;fontColor=#1F3864;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="505" width="1540" height="155" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-tb-4" value="Finance / Treasury (Disbursement &amp; Recon)" style="swimlane;horizontal=1;startSize=26;whiteSpace=wrap;html=1;fillColor=#dbe4f0;strokeColor=#1F3864;swimlaneFillColor=#f8fafc;fontStyle=1;fontColor=#1F3864;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="660" width="1540" height="155" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-tb-5" value="Central Bank Regulator (Audit)" style="swimlane;horizontal=1;startSize=26;whiteSpace=wrap;html=1;fillColor=#dbe4f0;strokeColor=#1F3864;swimlaneFillColor=#f8fafc;fontStyle=1;fontColor=#1F3864;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="815" width="1540" height="155" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-rb1" value="Submit digital request &amp; group consent" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="270" y="62" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-rb2" value="Receive digital receipt &amp; amortization schedule" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1310" y="62" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-fco1" value="T-01: Capture offline KYC, group consent &amp; WebP collateral" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="520" y="215" width="240" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-fco2" value="Edge DTI pre-qual via ScoringStrategy" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="800" y="215" width="220" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-fco3" value="T-06: Capture offline repayment receipt" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1310" y="215" width="220" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-db" value="SQLCipher append-only&#xa;event queue (14 days)" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;fillColor=#e0f2f1;strokeColor=#0F766E;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1060" y="212" width="190" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-tmr" value="Timer boundary:&#xa;10-day offline queue alert" style="shape=hexagon;perimeter=hexagonPerimeter2;whiteSpace=wrap;html=1;fixedSize=1;fillColor=#fff4d6;strokeColor=#B7791F;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="480" y="368" width="190" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-err" value="Error boundary:&#xa;3x retry with backoff" style="shape=hexagon;perimeter=hexagonPerimeter2;whiteSpace=wrap;html=1;fixedSize=1;fillColor=#fde2e1;strokeColor=#C0392B;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="720" y="368" width="180" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-sg" value="Sync Gateway&#xa;UUID idempotency +&#xa;Ed25519 / mTLS" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e0f2f1;strokeColor=#0F766E;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="960" y="365" width="220" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-t3" value="T-03: Authoritative&#xa;Strategy/Rules DTI scoring" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1220" y="365" width="200" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-gw1" value="XOR:&#xa;Auto-approve?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e3f6e8;strokeColor=#1E8449;strokeWidth=2.5;fontStyle=1;fontColor=#14532D;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1450" y="355" width="120" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-check" value="T-04: Maker-Checker Checker review&#xa;(maker_id != checker_id)&#xa;Same user -&gt; HTTP 403 SoD" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e3f6e8;strokeColor=#1E8449;strokeWidth=2;fontColor=#14532D;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1160" y="520" width="280" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-ft1" value="Disburse approved loan +&#xa;ScheduleFactory dynamic amortization" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1310" y="675" width="240" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-rc1" value="Automated same-day&#xa;repayment recon" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e0f2f1;strokeColor=#0F766E;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1030" y="675" width="200" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-gw2" value="XOR:&#xa;Schedule match?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e3f6e8;strokeColor=#1E8449;strokeWidth=2.5;fontStyle=1;fontColor=#14532D;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="810" y="665" width="130" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-disc" value="Discrepancy flagged&#xa;for Treasury review" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#fff4d6;strokeColor=#B7791F;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="590" y="680" width="180" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-gw3" value="AND:&#xa;Close recon batch" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e3f6e8;strokeColor=#1E8449;strokeWidth=2.5;fontStyle=1;fontColor=#14532D;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="390" y="665" width="130" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-al" value="tbl_audit_logs&#xa;SHA-256 hash-chained immutable ledger" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e0f2f1;strokeColor=#0F766E;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="390" y="835" width="260" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-exp" value="GET /api/v1/mfi/audit/export&#xa;CSV / JSON / PDF" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="730" y="835" width="230" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="tb-cbr" value="Central Bank Regulator&#xa;Immutable audit bundle" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e3f6e8;strokeColor=#1E8449;strokeWidth=2;fontColor=#14532D;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1060" y="835" width="240" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;fontColor=#4A5568;" edge="1" parent="1" source="tb-rb1" target="tb-fco1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;fontColor=#4A5568;" edge="1" parent="1" source="tb-fco1" target="tb-fco2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;fontColor=#4A5568;" edge="1" parent="1" source="tb-fco2" target="tb-db">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;fontColor=#4A5568;" edge="1" parent="1" source="tb-db" target="tb-sg">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-5" value="10-day stale" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#B7791F;fontColor=#B7791F;dashed=1;" edge="1" parent="1" source="tb-tmr" target="tb-sg">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-6" value="retry sync" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#C0392B;fontColor=#C0392B;dashed=1;" edge="1" parent="1" source="tb-err" target="tb-sg">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;fontColor=#4A5568;" edge="1" parent="1" source="tb-sg" target="tb-t3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-8" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;fontColor=#4A5568;" edge="1" parent="1" source="tb-t3" target="tb-gw1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-9" value="Escalate" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#1E8449;fontColor=#1E8449;" edge="1" parent="1" source="tb-gw1" target="tb-check">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-10" value="Auto-approve" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#1E8449;fontColor=#1E8449;" edge="1" parent="1" source="tb-gw1" target="tb-ft1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-11" value="Approved" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#1E8449;fontColor=#1E8449;" edge="1" parent="1" source="tb-check" target="tb-ft1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-12" value="Disbursement + schedule" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;fontColor=#4A5568;" edge="1" parent="1" source="tb-ft1" target="tb-fco3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-13" value="Digital receipt &amp; schedule" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;fontColor=#4A5568;" edge="1" parent="1" source="tb-fco3" target="tb-rb2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-14" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;fontColor=#4A5568;" edge="1" parent="1" source="tb-ft1" target="tb-rc1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-15" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;fontColor=#4A5568;" edge="1" parent="1" source="tb-rc1" target="tb-gw2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-16" value="Discrepancy" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#1E8449;fontColor=#1E8449;" edge="1" parent="1" source="tb-gw2" target="tb-disc">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-17" value="Matched path" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#1E8449;fontColor=#1E8449;" edge="1" parent="1" source="tb-gw2" target="tb-gw3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-18" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;fontColor=#4A5568;" edge="1" parent="1" source="tb-disc" target="tb-gw3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-19" value="AND close" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#1E8449;fontColor=#1E8449;" edge="1" parent="1" source="tb-gw3" target="tb-al">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-20" value="hash chain" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;fontColor=#4A5568;" edge="1" parent="1" source="tb-al" target="tb-exp">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="etb-21" value="regulatory bundle" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#4A5568;fontColor=#4A5568;" edge="1" parent="1" source="tb-exp" target="tb-cbr">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

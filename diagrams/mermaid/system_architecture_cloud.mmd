@@ -1,0 +1,46 @@
+flowchart TB
+    subgraph EDGE["Field Edge (Offline-First)"]
+        APP["Field Officer Mobile App (Offline Mode)"]
+        SQL[("SQLCipher AES-256 Local Store (14-day event log)")]
+        MEDIA["WebP Collateral Capture (<= 500 KB + SHA-256)"]
+        KEY["Hardware-backed Ed25519 Keystore + TEE Biometrics"]
+        APP --> SQL
+        APP --> MEDIA
+        APP --> KEY
+    end
+
+    subgraph PERIM["Internet Perimeter"]
+        TLS["TLS 1.3 + Certificate Pinning + mTLS"]
+        WAF["WAF Rate Limit (100 req/min/IP)"]
+        LB["Load Balancer (HTTPS /api/v1/mfi)"]
+        TLS --> WAF --> LB
+    end
+
+    subgraph K8S["Kubernetes Cluster (Stateless Pods, HPA >= 70% CPU)"]
+        SG["sync-gateway Pod (Idempotency Cache + Back-pressure)"]
+        UE["underwriting-engine Pod (ScoringStrategy + ScheduleFactory)"]
+        RS["recon-service Pod (Auto-Recon Matching)"]
+        AS["audit-service Pod (SHA-256 Hash Chain + Export)"]
+    end
+
+    subgraph DATA["Multi-AZ Data Tier (RPO < 5 min, RTO < 30 min)"]
+        PG1[("PostgreSQL Primary (AZ-A, 3NF/BCNF)")]
+        PG2[("PostgreSQL Standby (AZ-B, Patroni Failover)")]
+        S3[("S3 / MinIO Encrypted Bucket (WebP, AES-256, 7-year retention)")]
+    end
+
+    CBR["Central Bank Regulator (Audit Export)"]
+
+    EDGE -->|"HTTPS batch sync / retry"| TLS
+    LB --> SG
+    LB --> UE
+    LB --> RS
+    LB --> AS
+    SG --> PG1
+    UE --> PG1
+    RS --> PG1
+    AS --> PG1
+    PG1 -.->|"Streaming replication"| PG2
+    UE -->|"15-min signed URLs"| S3
+    AS -->|"Annual / quarterly bundle"| CBR
+    CBR -->|"GET /api/v1/mfi/audit/export"| LB

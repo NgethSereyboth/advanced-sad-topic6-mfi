@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="app.diagrams.net" agent="MFI-D04-D14 DrawIO Builder" version="24.7.17" type="device">
+  <diagram id="uml-class" name="UML Class Diagram (D6)">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="uml-borrower" value="&lt;b&gt;Borrower&lt;/b&gt;&lt;hr&gt;+borrower_id: bigint&lt;br&gt;+full_name: varchar&lt;br&gt;+kyc_status: varchar&lt;br&gt;+captureOfflineKYC()" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="70" width="210" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="uml-group" value="&lt;b&gt;Group&lt;/b&gt;&lt;hr&gt;+group_id: bigint&lt;br&gt;+min_quorum: smallint&lt;br&gt;+validateQuorum()" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="300" y="70" width="210" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="uml-loan_strategy" value="&lt;b&gt;LoanStrategy&lt;/b&gt;&lt;hr&gt;+strategy_id: bigint&lt;br&gt;+strategy_type: varchar&lt;br&gt;+dti_threshold: decimal&lt;br&gt;+publish()" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="560" y="70" width="210" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="uml-gg" value="&lt;b&gt;GroupGuarantee&lt;/b&gt;&lt;hr&gt;+guarantee_id: bigint&lt;br&gt;+group_id: FK&lt;br&gt;+borrower_id: FK&lt;br&gt;+guarantee_share_pct&lt;br&gt;+verifyConsentSignature()" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="280" width="210" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="uml-loan" value="&lt;b&gt;Loan&lt;/b&gt;&lt;hr&gt;+loan_id: bigint&lt;br&gt;+principal_amount: decimal&lt;br&gt;+status: varchar&lt;br&gt;+submitForScoring()&lt;br&gt;+disburse()" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="300" y="280" width="210" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="uml-credit" value="&lt;b&gt;CreditScore&lt;/b&gt;&lt;hr&gt;+score_id: bigint&lt;br&gt;+dti_ratio: decimal&lt;br&gt;+verdict: varchar&lt;br&gt;+rule_version: varchar" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="560" y="280" width="210" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="uml-collateral" value="&lt;b&gt;CollateralAsset&lt;/b&gt;&lt;hr&gt;+asset_id: bigint&lt;br&gt;+webp_uri: varchar&lt;br&gt;+sha256_hash: char(64)&lt;br&gt;+verifyDigest()" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="490" width="210" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="uml-amort" value="&lt;b&gt;AmortizationSchedule&lt;/b&gt;&lt;hr&gt;+schedule_id: bigint&lt;br&gt;+installment_amount: decimal&lt;br&gt;+schedule_type: varchar&lt;br&gt;+generate()" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="300" y="490" width="210" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="uml-approval" value="&lt;b&gt;ApprovalLog&lt;/b&gt;&lt;hr&gt;+log_id: bigint&lt;br&gt;+maker_id: bigint&lt;br&gt;+checker_id: bigint&lt;br&gt;+ed25519_sig: varchar&lt;br&gt;+assertMakerCheckerSoD()" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="560" y="490" width="210" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="uml-audit" value="&lt;b&gt;AuditLog&lt;/b&gt;&lt;hr&gt;+audit_id: bigint&lt;br&gt;+prev_hash: char(64)&lt;br&gt;+event_hash: char(64)&lt;br&gt;+appendChainedEvent()" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;fillColor=#f0e9ff;strokeColor=#6B46C1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="700" width="210" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="uml-repayment" value="&lt;b&gt;Repayment&lt;/b&gt;&lt;hr&gt;+repayment_id: bigint&lt;br&gt;+idempotency_key: uuid&lt;br&gt;+amount: decimal&lt;br&gt;+syncIdempotent()" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="300" y="700" width="210" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="uml-recon" value="&lt;b&gt;ReconBatch&lt;/b&gt;&lt;hr&gt;+batch_id: bigint&lt;br&gt;+status: varchar&lt;br&gt;+reconcile()" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="560" y="700" width="210" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="uml-strategy" value="&lt;b&gt;&lt;&lt;interface&gt;&gt;&lt;br&gt;ScoringStrategy&lt;/b&gt;&lt;hr&gt;+calculateDTI(borrower, loan, strategy): decimal&lt;br&gt;+getRuleVersion(): string" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;fillColor=#f0e9ff;strokeColor=#6B46C1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="830" y="70" width="270" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="uml-std" value="&lt;b&gt;StandardDTI&lt;/b&gt;&lt;hr&gt;+calculateDTI()" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;fillColor=#f0e9ff;strokeColor=#6B46C1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="830" y="250" width="150" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="uml-ggdti" value="&lt;b&gt;GroupGuaranteeDTI&lt;/b&gt;&lt;hr&gt;+calculateDTI()" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;fillColor=#f0e9ff;strokeColor=#6B46C1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="250" width="160" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="uml-scdti" value="&lt;b&gt;SeasonalCashFlowDTI&lt;/b&gt;&lt;hr&gt;+calculateDTI()" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;fillColor=#f0e9ff;strokeColor=#6B46C1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1180" y="250" width="180" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="uml-factory" value="&lt;b&gt;ScheduleFactory&lt;/b&gt;&lt;hr&gt;+create(principal, rate, tenor, type)" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;fillColor=#e0f2f1;strokeColor=#0F766E;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="830" y="490" width="260" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="uml-note" value="GoF Strategy Pattern: versioned DTI algorithms are interchangeable without redeploying the application." style="rounded=1;whiteSpace=wrap;html=1;dashed=1;fillColor=#f7f3ff;strokeColor=#6B46C1;fontColor=#3C1F78;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="830" y="640" width="260" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="euml-1" value="1 : 0..*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="uml-borrower" target="uml-gg">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="euml-2" value="1 : 0..*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="uml-group" target="uml-gg">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="euml-3" value="1 : 0..*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="uml-group" target="uml-loan">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="euml-4" value="1 : 0..*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="uml-borrower" target="uml-loan">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="euml-5" value="1 : 0..*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="uml-loan_strategy" target="uml-loan">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="euml-6" value="1 : 0..*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="uml-loan_strategy" target="uml-credit">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="euml-7" value="1 : 0..*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="uml-loan" target="uml-credit">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="euml-8" value="1 : 0..* (composition)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="uml-loan" target="uml-collateral">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="euml-9" value="1 : 1..* (composition)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="uml-loan" target="uml-amort">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="euml-10" value="1 : 0..* (composition)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="uml-loan" target="uml-approval">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="euml-11" value="1 : 0..*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="uml-amort" target="uml-repayment">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="euml-12" value="1 : 0..*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="uml-recon" target="uml-repayment">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="euml-13" value="uses" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;dashed=1;strokeColor=#6B46C1;" edge="1" parent="1" source="uml-credit" target="uml-strategy">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="euml-14" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;dashed=1;endFill=0;strokeColor=#6B46C1;" edge="1" parent="1" source="uml-strategy" target="uml-std">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="euml-15" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;dashed=1;endFill=0;strokeColor=#6B46C1;" edge="1" parent="1" source="uml-strategy" target="uml-ggdti">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="euml-16" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;dashed=1;endFill=0;strokeColor=#6B46C1;" edge="1" parent="1" source="uml-strategy" target="uml-scdti">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="euml-17" value="creates" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;dashed=1;strokeColor=#0F766E;" edge="1" parent="1" source="uml-factory" target="uml-amort">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="euml-18" value="observes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;dashed=1;strokeColor=#6B46C1;" edge="1" parent="1" source="uml-audit" target="uml-approval">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="sm-01" name="State Machine SM-01 (SoD Guards)">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="st-draft" value="Draft&#xa;(offline origination)" style="rounded=1;arcSize=28;whiteSpace=wrap;html=1;fillColor=#e8f0fe;strokeColor=#2B6CB0;strokeWidth=2;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="60" y="140" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="st-synced" value="Synced&#xa;(202 idempotent)" style="rounded=1;arcSize=28;whiteSpace=wrap;html=1;fillColor=#e8f0fe;strokeColor=#2B6CB0;strokeWidth=2;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="270" y="140" width="160" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="st-scored" value="Scored&#xa;(rule_version pinned)" style="rounded=1;arcSize=28;whiteSpace=wrap;html=1;fillColor=#e8f0fe;strokeColor=#2B6CB0;strokeWidth=2;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="470" y="140" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="st-pending" value="PendingApproval&#xa;(Maker submitted)" style="rounded=1;arcSize=28;whiteSpace=wrap;html=1;fillColor=#e8f0fe;strokeColor=#2B6CB0;strokeWidth=2;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="690" y="140" width="180" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="st-approved" value="Approved&#xa;(Checker signed)" style="rounded=1;arcSize=28;whiteSpace=wrap;html=1;fillColor=#e3f6e8;strokeColor=#1E8449;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#14532D;" vertex="1" parent="1">
+          <mxGeometry x="1050" y="140" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="st-active" value="Active&#xa;(disbursed / amortizing)" style="rounded=1;arcSize=28;whiteSpace=wrap;html=1;fillColor=#e3f6e8;strokeColor=#1E8449;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#14532D;" vertex="1" parent="1">
+          <mxGeometry x="1050" y="370" width="190" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="st-closed" value="Closed&#xa;(final installment reconciled)" style="rounded=1;arcSize=28;whiteSpace=wrap;html=1;fillColor=#e3f6e8;strokeColor=#1E8449;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#14532D;" vertex="1" parent="1">
+          <mxGeometry x="820" y="640" width="200" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="st-defaulted" value="Defaulted&#xa;(overdue / write-off)" style="rounded=1;arcSize=28;whiteSpace=wrap;html=1;fillColor=#fde2e1;strokeColor=#C0392B;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#7B1D16;" vertex="1" parent="1">
+          <mxGeometry x="1130" y="640" width="180" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="st-initial" value="" style="ellipse;fillColor=#1A202C;strokeColor=#1A202C;" vertex="1" parent="1">
+          <mxGeometry x="130" y="90" width="26" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="est-init" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#1A202C;" edge="1" parent="1" source="st-initial" target="st-draft">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="est-1" value="sync accepted (202) / UUID dedup" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="st-draft" target="st-synced">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="est-2" value="Strategy/Rules DTI executed; rule_version pinned" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="st-synced" target="st-scored">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="est-3" value="above auto-approve threshold" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="st-scored" target="st-pending">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="est-4" value="auto-approve below threshold" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#1E8449;" edge="1" parent="1" source="st-scored" target="st-approved">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="est-5" value="[maker_id != checker_id]&#xa;Ed25519 signature recorded" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#1E8449;strokeWidth=2.5;fontColor=#14532D;fontStyle=1;" edge="1" parent="1" source="st-pending" target="st-approved">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="est-6" value="disburse + ScheduleFactory amortization" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="st-approved" target="st-active">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="est-7" value="final installment reconciled" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#1E8449;" edge="1" parent="1" source="st-active" target="st-closed">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="est-8" value="overdue &gt; policy limit / write-off" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#C0392B;" edge="1" parent="1" source="st-active" target="st-defaulted">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="st-sod" value="SoD GUARD: same user submitting Maker + Checker -&gt; HTTP 403 Forbidden (violation logged in hash-chained AuditLog)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fde2e1;strokeColor=#C0392B;fontColor=#7B1D16;fontStyle=1;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="690" y="280" width="330" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="st-note" value="Active self-loop: each synced offline repayment auto-reconciles against tbl_amortization_schedules and appends a SHA-256 hash-chained AuditLog entry." style="rounded=1;whiteSpace=wrap;html=1;dashed=1;fillColor=#fff4d6;strokeColor=#B7791F;fontColor=#5C3D00;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="60" y="340" width="420" height="90" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

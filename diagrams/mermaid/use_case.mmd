@@ -1,0 +1,35 @@
+flowchart LR
+    RB["Rural Borrower"]
+    FCO["Field Credit Officer"]
+    SD["Sync Daemon"]
+    SE["Scoring Engine"]
+    MK["Maker (Branch Underwriter)"]
+    CK["Checker (Risk & Credit Committee)"]
+    TR["Treasury"]
+    RE["Recon Engine"]
+    CBR["Central Bank Auditor"]
+
+    subgraph SYS["Topic Card 06 MFI Loan System"]
+        UC1(["UC-01: Offline Origination (KYC, Group Guarantee & WebP Collateral)"])
+        UC2(["UC-02: Sync & Strategy DTI Scoring"])
+        UC3(["UC-03: Maker-Checker Approval & Disbursement"])
+        UC4(["UC-04: Offline Repayment Capture & Auto-Reconciliation"])
+        UC5(["Audit Export & Hash-Chain Verification"])
+    end
+
+    RB --> UC1
+    RB --> UC3
+    FCO --> UC1
+    FCO --> UC4
+    SD --> UC2
+    SE --> UC2
+    MK --> UC3
+    CK --> UC3
+    TR --> UC3
+    RE --> UC4
+    CBR --> UC5
+
+    UC1 -.->|"include: SQLCipher append"| UC2
+    UC2 -.->|"include: ScoringStrategy"| UC3
+    UC3 -.->|"include: amortization schedule"| UC4
+    UC4 -.->|"include: audit log"| UC5

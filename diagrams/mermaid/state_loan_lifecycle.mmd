@@ -1,0 +1,34 @@
+stateDiagram-v2
+    [*] --> Draft : Offline origination started
+
+    Draft --> Synced : Sync accepted (202) / UUID deduplicated
+    Draft --> Rejected : Incomplete KYC or quorum < 3
+
+    Synced --> Scored : Strategy/Rules DTI executed / rule_version pinned
+    Scored --> PendingApproval : Above auto-approve threshold
+    Scored --> Approved : Below threshold / auto-approve
+    Scored --> Rejected : DTI exceeds regulatory ceiling (422)
+
+    PendingApproval --> Approved : [maker_id != checker_id] / Ed25519 sig recorded
+    PendingApproval --> Rejected : Checker declines / HTTP 403 on maker = checker
+
+    Approved --> Active : Disbursed / ScheduleFactory amortization persisted
+    Active --> Active : Offline repayment synced / auto-recon matched
+    Active --> Closed : Final installment reconciled
+    Active --> Defaulted : Overdue > policy limit / committee write-off
+
+    Closed --> [*]
+    Defaulted --> [*]
+    Rejected --> [*]
+
+    note right of PendingApproval
+        Maker-Checker SoD guard:
+        maker_id != checker_id
+        Same user -> HTTP 403 Forbidden
+        Deferred cryptographic approval
+    end note
+
+    note right of Active
+        Hash-chained AuditLog entry on
+        every transition and repayment.
+    end note

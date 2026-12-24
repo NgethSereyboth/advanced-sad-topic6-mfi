@@ -1,0 +1,50 @@
+flowchart TD
+    TERM["Compressed 8-Week Term (Phases 1-4 / Chapters 1-13)"]
+
+    subgraph P1["Phase 1: Inception (Weeks 1-2)"]
+        S1["Sprint 1: Problem Statement, Rich Picture & Stakeholders (D1-D2)"]
+        G1["Gate 1 (10 min): RTM Seed & Scope Check"]
+        S2["Sprint 2: IEEE SRS & As-Is/To-Be BPMN (D3-D4)"]
+        PG1{"Phase Gate 1: Inception Sign-Off"}
+        S1 --> G1 --> S2 --> PG1
+    end
+
+    subgraph P2["Phase 2: Elaboration (Weeks 3-4)"]
+        S3["Sprint 3: Extended Use Cases & UML Class Diagram (D5-D6)"]
+        G3["Gate 3 (10 min): Domain & Use Case Check"]
+        S4["Sprint 4: Behavioral UML Suite & 3NF/BCNF ERD (D7-D8)"]
+        PG2{"Phase Gate 2: Elaboration Sign-Off"}
+        S3 --> G3 --> S4 --> PG2
+    end
+
+    subgraph P3["Phase 3: Construction (Weeks 5-6)"]
+        S5["Sprint 5: Architecture, GoF Patterns & OpenAPI (D9-D11)"]
+        G5["Gate 5 (10 min): Offline Sync & Pattern Check"]
+        S6["Sprint 6: Security, STRIDE Threat Model & Cloud (D12-D13)"]
+        PG3{"Phase Gate 3: Construction Sign-Off"}
+        S5 --> G5 --> S6 --> PG3
+    end
+
+    subgraph P4["Phase 4: Transition (Weeks 7-8)"]
+        S7["Sprint 7: Master Specification & Hybrid Demo Build (D14-D15)"]
+        G7["Gate 7 (10 min): Dry-Run Demo & RTM Audit"]
+        S8["Sprint 8: 15-Minute Executive Deck & Rehearsal (D16)"]
+        PG4{"Phase Gate 4: Final Defense & Q&A"}
+        S7 --> G7 --> S8 --> PG4
+    end
+
+    RTM[("Living RTM (rtm/living_rtm.csv)")]
+
+    TERM --> P1
+    PG1 --> P2
+    PG2 --> P3
+    PG3 --> P4
+
+    PG1 -.->|"RTM delta"| RTM
+    PG2 -.->|"RTM delta"| RTM
+    PG3 -.->|"RTM delta"| RTM
+    PG4 -.->|"RTM delta"| RTM
+    RTM -.->|"Traceability check"| G1
+    RTM -.->|"Traceability check"| G3
+    RTM -.->|"Traceability check"| G5
+    RTM -.->|"Traceability check"| G7
