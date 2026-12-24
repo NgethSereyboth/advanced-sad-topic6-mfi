@@ -1,0 +1,2262 @@
+openapi: 3.0.3
+info:
+  title: Topic Card 06 - Microfinance Loan System (MFI) API
+  version: 1.0.0
+  description: >
+    REST/OpenAPI 3.0.3 contract for the Topic Card 06 Microfinance Loan System (MFI).
+    Covers offline-first field event sync, borrower and solidarity-group origination,
+    versioned Strategy/Rules DTI credit scoring, Maker-Checker underwriting approval
+    with Segregation of Duties (SoD), dynamic amortization and loan disbursement,
+    offline field repayment capture and automated reconciliation, immutable
+    hash-chained audit export/verification, and operational dashboard statistics.
+  contact:
+    name: Topic Card 06 MFI Project Team
+servers:
+  - url: https://api.mfi.example.org
+    description: Production API gateway (TLS 1.3 with certificate pinning)
+  - url: https://staging.api.mfi.example.org
+    description: Staging environment for hybrid prototype and integration tests
+tags:
+  - name: Sync
+    description: Idempotent append-only event-log sync from offline field devices
+  - name: Borrowers
+    description: Borrower KYC profile queries
+  - name: Groups
+    description: Solidarity group guarantee enrollment and queries
+  - name: Strategies
+    description: Versioned Strategy/Rules DTI scoring configuration
+  - name: Underwriting
+    description: Authoritative DTI scoring and Maker-Checker approval
+  - name: Loans
+    description: Loan portfolio queries, disbursement, and amortization
+  - name: Repayments
+    description: Offline field repayment capture and automated reconciliation
+  - name: Audit
+    description: Immutable hash-chained audit export and chain verification
+  - name: Dashboard
+    description: Operational and portfolio statistics
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/mfi/sync/events:
+    post:
+      tags:
+        - Sync
+      summary: Idempotently batch-sync offline field events
+      description: >
+        Accepts an append-only batch of offline field events (borrower KYC,
+        collateral photo metadata, group enrollment, loan origination, and
+        repayment commands). Each event carries a client UUID idempotency key
+        and SHA-256 payload/media hash. Retrying the same batch or event is
+        idempotent and never creates duplicate records. Requires an Ed25519
+        X-Device-Signature from the registered field device.
+      operationId: syncOfflineEvents
+      parameters:
+        - $ref: '#/components/parameters/UserIdHeader'
+        - $ref: '#/components/parameters/UserRoleHeader'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+        - $ref: '#/components/parameters/DeviceSignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncBatchRequest'
+            example:
+              request_id: syc-2026-12-19-001
+              idempotency_key: 550e8400-e29b-41d4-a716-446655440000
+              device_id: DEV-8821
+              events:
+                - event_id: 11111111-1111-4111-8111-111111111111
+                  event_type: loan_origination
+                  occurred_at: '2026-12-18T15:42:10Z'
+                  borrower_id: BRW-8821
+                  group_id: GRP-104
+                  principal_amount: '2500.00'
+                  strategy_id: STRAT-GROUP-DTI
+                  sha256_hash: 4f1f3c2a9b7e6d5c4b3a29180706050403020100ffeeddccbbaa998877665544
+                - event_id: 22222222-2222-4222-8222-222222222222
+                  event_type: repayment_capture
+                  occurred_at: '2026-12-18T16:05:00Z'
+                  loan_id: MFI-2026-00412
+                  installment_id: INS-003
+                  amount: '312.50'
+                  sha256_hash: 9a8b7c6d5e4f30211203140506070809aabbccddeeff00112233445566778899
+      responses:
+        '200':
+          description: Batch replayed and already processed; idempotent no-op response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncBatchResponse'
+        '202':
+          description: Batch accepted for processing; event log appended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncBatchResponse'
+              example:
+                request_id: syc-2026-12-19-001
+                idempotency_key: 550e8400-e29b-41d4-a716-446655440000
+                processed_count: 2
+                duplicate_count: 0
+                rejected_count: 0
+                status: accepted
+                conflicts: []
+                accepted_at: '2026-12-19T08:30:01Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/mfi/borrowers:
+    get:
+      tags:
+        - Borrowers
+      summary: List borrower KYC profiles
+      description: >
+        Returns paginated borrower profiles with synced KYC status. Field Credit
+        Officers may read borrowers they originated; Branch Underwriters and
+        Risk/Credit Committee roles may read all borrowers in scope.
+      operationId: listBorrowers
+      parameters:
+        - $ref: '#/components/parameters/UserIdHeader'
+        - $ref: '#/components/parameters/UserRoleHeader'
+        - $ref: '#/components/parameters/DeviceSignatureHeader'
+        - name: kyc_status
+          in: query
+          required: false
+          description: Filter by KYC verification status.
+          schema:
+            type: string
+            enum:
+              - pending
+              - verified
+              - rejected
+        - name: group_id
+          in: query
+          required: false
+          description: Filter borrowers belonging to a solidarity group.
+          schema:
+            type: string
+            example: GRP-104
+        - name: search
+          in: query
+          required: false
+          description: Case-insensitive search over borrower name or client identifier.
+          schema:
+            type: string
+            maxLength: 120
+        - $ref: '#/components/parameters/LimitParameter'
+        - $ref: '#/components/parameters/OffsetParameter'
+      responses:
+        '200':
+          description: Paginated borrower list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BorrowerListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/mfi/groups:
+    post:
+      tags:
+        - Groups
+      summary: Enroll a solidarity group with joint-liability guarantors
+      description: >
+        Creates a solidarity group and its borrower guarantee links. Validates
+        that member count meets the configured minimum quorum (default 3) and
+        that each borrower's PKI/biometric consent signature is present.
+      operationId: createGroup
+      parameters:
+        - $ref: '#/components/parameters/UserIdHeader'
+        - $ref: '#/components/parameters/UserRoleHeader'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+        - $ref: '#/components/parameters/DeviceSignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupCreateRequest'
+            example:
+              group_id: GRP-104
+              name: Riverside Women's Solidarity Group
+              min_quorum: 3
+              members:
+                - borrower_id: BRW-8821
+                  guarantee_share_pct: 34.0
+                  consent_signature: MEUCIQDf3exampleEd25519ConsentSignatureForBorrower8821
+                - borrower_id: BRW-8822
+                  guarantee_share_pct: 33.0
+                  consent_signature: MEUCIQDf3exampleEd25519ConsentSignatureForBorrower8822
+                - borrower_id: BRW-8823
+                  guarantee_share_pct: 33.0
+                  consent_signature: MEUCIQDf3exampleEd25519ConsentSignatureForBorrower8823
+      responses:
+        '201':
+          description: Solidarity group created with guarantee links.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    get:
+      tags:
+        - Groups
+      summary: List solidarity groups and guarantee status
+      operationId: listGroups
+      parameters:
+        - $ref: '#/components/parameters/UserIdHeader'
+        - $ref: '#/components/parameters/UserRoleHeader'
+        - $ref: '#/components/parameters/DeviceSignatureHeader'
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - active
+              - suspended
+        - $ref: '#/components/parameters/LimitParameter'
+        - $ref: '#/components/parameters/OffsetParameter'
+      responses:
+        '200':
+          description: Paginated solidarity group list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/mfi/strategies:
+    get:
+      tags:
+        - Strategies
+      summary: List versioned DTI scoring strategies
+      description: >
+        Returns Strategy/Rules credit-scoring configurations. Every score is
+        linked to the exact strategy version used so regulators can reproduce
+        scoring outcomes.
+      operationId: listStrategies
+      parameters:
+        - $ref: '#/components/parameters/UserIdHeader'
+        - $ref: '#/components/parameters/UserRoleHeader'
+        - $ref: '#/components/parameters/DeviceSignatureHeader'
+        - name: active_only
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/LimitParameter'
+        - $ref: '#/components/parameters/OffsetParameter'
+      responses:
+        '200':
+          description: Versioned scoring strategy list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StrategyListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/mfi/strategies/active:
+    put:
+      tags:
+        - Strategies
+      summary: Publish and activate a Strategy/Rules scoring version
+      description: >
+        Activates a versioned scoring strategy for subsequent authoritative
+        underwriting. Restricted by RBAC to the Risk & Credit Committee. The
+        change is recorded in the immutable audit log with the rule version ID.
+      operationId: setActiveStrategy
+      parameters:
+        - $ref: '#/components/parameters/UserIdHeader'
+        - $ref: '#/components/parameters/UserRoleHeader'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+        - $ref: '#/components/parameters/DeviceSignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetActiveStrategyRequest'
+            example:
+              strategy_id: STRAT-SEASONAL-DTI
+              expected_version: 1.1.0
+              reason: Seasonal cash-flow band activation for harvest cycle.
+      responses:
+        '200':
+          description: Strategy activated; previous version retained for audit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Strategy'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/mfi/underwriting/score:
+    post:
+      tags:
+        - Underwriting
+      summary: Execute authoritative Strategy/Rules DTI credit scoring
+      description: >
+        Runs the active versioned ScoringStrategy against borrower income, debt
+        obligations, group-guarantee weight, collateral value, and requested
+        principal. Returns the DTI ratio, risk band, verdict, and pinned
+        rule_version. Persists the score in tbl_credit_scores for audit.
+      operationId: scoreLoanApplication
+      parameters:
+        - $ref: '#/components/parameters/UserIdHeader'
+        - $ref: '#/components/parameters/UserRoleHeader'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+        - $ref: '#/components/parameters/DeviceSignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScoreRequest'
+            example:
+              loan_id: MFI-2026-00412
+              borrower_id: BRW-8821
+              group_id: GRP-104
+              strategy_id: STRAT-GROUP-DTI
+              principal_amount: '2500.00'
+              monthly_income: '480.00'
+              monthly_debt_obligations: '96.00'
+              existing_group_exposure: '750.00'
+              collateral_value: '1200.00'
+              term_months: 12
+              amortization_type: declining
+      responses:
+        '200':
+          description: Score computed and persisted with pinned rule version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/mfi/underwriting/approve:
+    post:
+      tags:
+        - Underwriting
+      summary: Record Maker-Checker underwriting decision
+      description: >
+        Records the Checker's approval or rejection of a scored loan. Enforces
+        Maker-Checker Segregation of Duties: the checker identity (X-User-Id and
+        checker_id) must differ from maker_id; otherwise HTTP 403 is returned
+        and the SoD violation is logged. Requires Branch Underwriter or Risk &
+        Credit Committee role and an Ed25519 device signature.
+      operationId: approveUnderwriting
+      parameters:
+        - $ref: '#/components/parameters/UserIdHeader'
+        - $ref: '#/components/parameters/UserRoleHeader'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+        - $ref: '#/components/parameters/DeviceSignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalRequest'
+            example:
+              loan_id: MFI-2026-00412
+              maker_id: USR-1001
+              checker_id: USR-2002
+              decision: approve
+              decision_reason: Group guarantee verified and DTI within policy band.
+              maker_signature: MEUCIQDf3exampleEd25519MakerSignatureForUSR1001
+      responses:
+        '200':
+          description: Underwriting decision recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenMakerChecker'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/mfi/loans:
+    get:
+      tags:
+        - Loans
+      summary: List loans with lifecycle status
+      operationId: listLoans
+      parameters:
+        - $ref: '#/components/parameters/UserIdHeader'
+        - $ref: '#/components/parameters/UserRoleHeader'
+        - $ref: '#/components/parameters/DeviceSignatureHeader'
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - draft
+              - synced
+              - scored
+              - pending
+              - approved
+              - active
+              - closed
+              - defaulted
+        - name: borrower_id
+          in: query
+          required: false
+          schema:
+            type: string
+            example: BRW-8821
+        - name: group_id
+          in: query
+          required: false
+          schema:
+            type: string
+            example: GRP-104
+        - $ref: '#/components/parameters/LimitParameter'
+        - $ref: '#/components/parameters/OffsetParameter'
+      responses:
+        '200':
+          description: Paginated loan list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/mfi/loans/{loan_id}/disburse:
+    post:
+      tags:
+        - Loans
+      summary: Disburse an approved loan and generate dynamic amortization
+      description: >
+        Finance/Treasury disburses an approved loan after a valid Checker
+        approval. Generates the dynamic amortization schedule (flat, declining,
+        or seasonal) and records the disbursement in the immutable audit log.
+        Requires an Idempotency-Key to prevent duplicate disbursement.
+      operationId: disburseLoan
+      parameters:
+        - $ref: '#/components/parameters/LoanIdPath'
+        - $ref: '#/components/parameters/UserIdHeader'
+        - $ref: '#/components/parameters/UserRoleHeader'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+        - $ref: '#/components/parameters/DeviceSignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisbursementRequest'
+            example:
+              disbursement_date: '2026-12-20T09:00:00Z'
+              channel: mobile_money
+              treasury_reference: TRS-2026-12-00412
+              checker_id: USR-2002
+      responses:
+        '201':
+          description: Loan disbursed and amortization schedule persisted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisbursementResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/mfi/repayments/capture:
+    post:
+      tags:
+        - Repayments
+      summary: Capture an offline field repayment receipt
+      description: >
+        Records an offline field repayment receipt signed with the device's
+        Ed25519 key. The idempotency key and receipt hash prevent duplicate
+        postings on retry. Triggers automated matching against the active
+        amortization schedule and returns the reconciliation status.
+      operationId: captureRepayment
+      parameters:
+        - $ref: '#/components/parameters/UserIdHeader'
+        - $ref: '#/components/parameters/UserRoleHeader'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+        - $ref: '#/components/parameters/DeviceSignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RepaymentCaptureRequest'
+            example:
+              loan_id: MFI-2026-00412
+              installment_id: INS-003
+              amount: '312.50'
+              idempotency_key: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+              capture_timestamp: '2026-12-19T08:30:00Z'
+              channel: cash
+              collector_id: USR-1001
+              client_receipt_hash: 3b2a19080706050403020100ffeeddccbbaa99887766554433221100aabbccdd
+      responses:
+        '201':
+          description: Repayment captured and automated reconciliation attempted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepaymentCaptureResponse'
+              example:
+                repayment_id: REP-9012
+                loan_id: MFI-2026-00412
+                installment_id: INS-003
+                amount: '312.50'
+                recon_status: matched
+                remaining_principal: '1875.00'
+                batch_id: RECON-2026-12-19-B01
+                received_at: '2026-12-19T08:30:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/mfi/repayments/reconcile:
+    post:
+      tags:
+        - Repayments
+      summary: Run automated repayment reconciliation batch
+      description: >
+        Matches synced field repayments against expected amortization schedule
+        installments, updates tbl_recon_batches, and flags any amount or
+        installment variance for Finance/Treasury review.
+      operationId: reconcileRepayments
+      parameters:
+        - $ref: '#/components/parameters/UserIdHeader'
+        - $ref: '#/components/parameters/UserRoleHeader'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+        - $ref: '#/components/parameters/DeviceSignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReconcileRequest'
+            example:
+              branch_id: BR-07
+              from_date: '2026-12-18'
+              to_date: '2026-12-19'
+              loan_id: MFI-2026-00412
+      responses:
+        '200':
+          description: Reconciliation batch completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReconcileResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/mfi/audit/export:
+    get:
+      tags:
+        - Audit
+      summary: Export immutable hash-chained audit trail
+      description: >
+        Exports tbl_audit_logs records for Central Bank compliance in JSON,
+        CSV, or PDF. Restricted to Central Bank Auditor and Risk & Credit
+        Committee roles. Export includes chain head hash and record count.
+      operationId: exportAuditLogs
+      parameters:
+        - $ref: '#/components/parameters/UserIdHeader'
+        - $ref: '#/components/parameters/UserRoleHeader'
+        - $ref: '#/components/parameters/DeviceSignatureHeader'
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - json
+              - csv
+              - pdf
+            default: json
+        - name: from_date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: to_date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: entity_type
+          in: query
+          required: false
+          schema:
+            type: string
+            example: loan_approval
+        - $ref: '#/components/parameters/LimitParameter'
+      responses:
+        '200':
+          description: Audit bundle exported in the requested format.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditExportBundle'
+            text/csv:
+              schema:
+                type: string
+              example: audit_id,event_type,actor_id,prev_hash,event_hash,created_at
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/mfi/audit/verify:
+    get:
+      tags:
+        - Audit
+      summary: Verify SHA-256 integrity of the audit hash chain
+      description: >
+        Recomputes event_hash = SHA-256(prev_hash || created_at || payload)
+        across the requested range or full chain and reports the first broken
+        link, if any. Used for tamper detection and Phase 4 demo verification.
+      operationId: verifyAuditChain
+      parameters:
+        - $ref: '#/components/parameters/UserIdHeader'
+        - $ref: '#/components/parameters/UserRoleHeader'
+        - $ref: '#/components/parameters/DeviceSignatureHeader'
+        - name: from_audit_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: to_audit_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: full_chain
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: Audit chain verification result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditVerifyResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/mfi/dashboard/stats:
+    get:
+      tags:
+        - Dashboard
+      summary: Get operational and portfolio dashboard statistics
+      description: >
+        Returns live portfolio, sync, reconciliation, and audit health metrics
+        used by the Branch Underwriter, Finance/Treasury, and Risk/Credit
+        dashboard views.
+      operationId: getDashboardStats
+      parameters:
+        - $ref: '#/components/parameters/UserIdHeader'
+        - $ref: '#/components/parameters/UserRoleHeader'
+        - $ref: '#/components/parameters/DeviceSignatureHeader'
+        - name: branch_id
+          in: query
+          required: false
+          schema:
+            type: string
+            example: BR-07
+        - name: from_date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: to_date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Dashboard statistics snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardStats'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Short-lived JWT access token issued after officer authentication.
+  parameters:
+    UserIdHeader:
+      name: X-User-Id
+      in: header
+      required: true
+      description: Authenticated actor identifier used for RBAC and SoD checks.
+      schema:
+        type: string
+        minLength: 3
+        maxLength: 64
+        example: USR-2002
+    UserRoleHeader:
+      name: X-User-Role
+      in: header
+      required: true
+      description: Actor RBAC role; must match the claims in the bearer JWT.
+      schema:
+        type: string
+        enum:
+          - rural_borrower
+          - field_credit_officer
+          - branch_underwriter
+          - risk_credit_committee
+          - finance_treasury
+          - central_bank_auditor
+        example: branch_underwriter
+    IdempotencyKeyHeader:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >
+        Client-generated UUID idempotency key. Reusing a key with a different
+        payload hash returns HTTP 409 Conflict.
+      schema:
+        type: string
+        format: uuid
+        example: 550e8400-e29b-41d4-a716-446655440000
+    DeviceSignatureHeader:
+      name: X-Device-Signature
+      in: header
+      required: true
+      description: >
+        Base64-encoded Ed25519 signature produced by the registered field
+        device key over the request method, path, timestamp, and body SHA-256.
+      schema:
+        type: string
+        minLength: 64
+        maxLength: 512
+        pattern: '^[A-Za-z0-9+/=_-]+$'
+        example: MEUCIQDf3exampleEd25519DeviceSignatureForRequestPayload
+    LoanIdPath:
+      name: loan_id
+      in: path
+      required: true
+      description: Unique loan identifier.
+      schema:
+        type: string
+        pattern: '^MFI-[0-9]{4}-[0-9]{5}$'
+        example: MFI-2026-00412
+    LimitParameter:
+      name: limit
+      in: query
+      required: false
+      description: Maximum number of records returned per page.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    OffsetParameter:
+      name: offset
+      in: query
+      required: false
+      description: Zero-based pagination offset.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+  responses:
+    BadRequest:
+      description: >
+        Bad Request — malformed JSON payload, invalid query parameter, or
+        missing required KYC/loan field.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: MFI_BAD_REQUEST
+              message: Missing required field 'principal_amount'.
+              details:
+                field: principal_amount
+            request_id: req-400-001
+            timestamp: '2026-12-19T08:30:00Z'
+    Unauthorized:
+      description: >
+        Unauthorized — missing or expired JWT, or invalid Ed25519 device
+        signature.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: MFI_UNAUTHORIZED
+              message: Invalid or expired bearer token or device signature.
+            request_id: req-401-001
+            timestamp: '2026-12-19T08:30:00Z'
+    Forbidden:
+      description: >
+        Forbidden — authenticated actor lacks the required RBAC role for this
+        operation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: MFI_FORBIDDEN_ROLE
+              message: Role 'field_credit_officer' cannot export audit logs.
+            request_id: req-403-001
+            timestamp: '2026-12-19T08:30:00Z'
+    ForbiddenMakerChecker:
+      description: >
+        Forbidden (SoD) — Maker attempted to act as Checker on their own loan
+        approval (maker_id == checker_id) or actor lacks underwriting role.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: MFI_SOD_VIOLATION
+              message: Maker and checker must be distinct users (maker_id != checker_id).
+              details:
+                maker_id: USR-1001
+                checker_id: USR-1001
+            request_id: req-403-sod
+            timestamp: '2026-12-19T08:30:00Z'
+    Conflict:
+      description: >
+        Conflict — duplicate idempotency_key with mismatched payload hash,
+        duplicate business identifier, or invalid loan lifecycle state.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: MFI_IDEMPOTENCY_CONFLICT
+              message: Idempotency-Key was reused with a different payload hash.
+            request_id: req-409-001
+            timestamp: '2026-12-19T08:30:00Z'
+    UnprocessableEntity:
+      description: >
+        Unprocessable Entity — group guarantee quorum not met, collateral
+        SHA-256 mismatch, or DTI exceeds the hard regulatory ceiling.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: MFI_QUORUM_NOT_MET
+              message: Group guarantee quorum of 3 members was not met.
+              details:
+                min_quorum: 3
+                actual_members: 2
+            request_id: req-422-001
+            timestamp: '2026-12-19T08:30:00Z'
+    ServiceUnavailable:
+      description: >
+        Service Unavailable — downstream ledger failover in progress or sync
+        gateway back-pressure; edge retains events in local queue and retries.
+      headers:
+        Retry-After:
+          description: Recommended retry delay in seconds.
+          schema:
+            type: integer
+            minimum: 1
+            example: 30
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: MFI_LEDGER_FAILOVER
+              message: Downstream ledger failover in progress; retry with same Idempotency-Key.
+            request_id: req-503-001
+            timestamp: '2026-12-19T08:30:00Z'
+  schemas:
+    ErrorResponse:
+      type: object
+      description: Standard MFI API error contract.
+      required:
+        - error
+        - request_id
+        - timestamp
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              description: Stable machine-readable error code.
+              example: MFI_SOD_VIOLATION
+            message:
+              type: string
+              description: Human-readable error message.
+            details:
+              type: object
+              additionalProperties: true
+              description: Optional structured error context.
+            violations:
+              type: array
+              items:
+                $ref: '#/components/schemas/FieldViolation'
+        request_id:
+          type: string
+          description: Correlation identifier for support and audit investigation.
+          example: req-403-sod
+        timestamp:
+          type: string
+          format: date-time
+          example: '2026-12-19T08:30:00Z'
+    FieldViolation:
+      type: object
+      required:
+        - field
+        - message
+      properties:
+        field:
+          type: string
+          example: principal_amount
+        code:
+          type: string
+          example: REQUIRED
+        message:
+          type: string
+          example: Field is required and must be greater than zero.
+    Borrower:
+      type: object
+      required:
+        - borrower_id
+        - full_name
+        - kyc_status
+        - created_at
+      properties:
+        borrower_id:
+          type: string
+          example: BRW-8821
+        full_name:
+          type: string
+          maxLength: 150
+          example: Sokha Chan
+        national_id_hash:
+          type: string
+          description: SHA-256 digest of national identifier; raw ID is never returned.
+          pattern: '^[a-f0-9]{64}$'
+        phone:
+          type: string
+          example: '+855100000001'
+        date_of_birth:
+          type: string
+          format: date
+        gender:
+          type: string
+          enum:
+            - female
+            - male
+            - other
+            - undisclosed
+        kyc_status:
+          type: string
+          enum:
+            - pending
+            - verified
+            - rejected
+        group_ids:
+          type: array
+          items:
+            type: string
+          example:
+            - GRP-104
+        client_offline_id:
+          type: string
+          description: Client-generated identifier retained for sync reconciliation.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    BorrowerListResponse:
+      type: object
+      required:
+        - items
+        - total
+        - limit
+        - offset
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Borrower'
+        total:
+          type: integer
+          minimum: 0
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+        offset:
+          type: integer
+          minimum: 0
+    GroupMemberInput:
+      type: object
+      required:
+        - borrower_id
+        - guarantee_share_pct
+        - consent_signature
+      properties:
+        borrower_id:
+          type: string
+          example: BRW-8821
+        guarantee_share_pct:
+          type: number
+          format: double
+          minimum: 0.01
+          maximum: 100
+          example: 34.0
+        consent_signature:
+          type: string
+          description: Borrower PKI/biometric consent signature for joint liability.
+          minLength: 32
+    GroupGuarantee:
+      type: object
+      required:
+        - guarantee_id
+        - group_id
+        - borrower_id
+        - guarantee_share_pct
+      properties:
+        guarantee_id:
+          type: string
+          example: GRN-5001
+        group_id:
+          type: string
+          example: GRP-104
+        borrower_id:
+          type: string
+          example: BRW-8821
+        guarantee_share_pct:
+          type: number
+          minimum: 0.01
+          maximum: 100
+          example: 34.0
+        consent_signature:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    Group:
+      type: object
+      required:
+        - group_id
+        - name
+        - min_quorum
+        - member_count
+        - status
+        - members
+        - created_at
+      properties:
+        group_id:
+          type: string
+          example: GRP-104
+        name:
+          type: string
+          maxLength: 150
+          example: Riverside Women's Solidarity Group
+        min_quorum:
+          type: integer
+          minimum: 3
+          maximum: 50
+          example: 3
+        member_count:
+          type: integer
+          minimum: 0
+          example: 3
+        status:
+          type: string
+          enum:
+            - active
+            - suspended
+          example: active
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/GroupGuarantee'
+        created_at:
+          type: string
+          format: date-time
+    GroupCreateRequest:
+      type: object
+      required:
+        - name
+        - min_quorum
+        - members
+      properties:
+        group_id:
+          type: string
+          description: Optional client-supplied group identifier for idempotent sync.
+          example: GRP-104
+        name:
+          type: string
+          minLength: 2
+          maxLength: 150
+        min_quorum:
+          type: integer
+          minimum: 3
+          maximum: 50
+          default: 3
+        members:
+          type: array
+          minItems: 3
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/GroupMemberInput'
+    GroupListResponse:
+      type: object
+      required:
+        - items
+        - total
+        - limit
+        - offset
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Group'
+        total:
+          type: integer
+          minimum: 0
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+        offset:
+          type: integer
+          minimum: 0
+    Strategy:
+      type: object
+      required:
+        - strategy_id
+        - name
+        - version
+        - dti_threshold
+        - amortization_type
+        - active
+      properties:
+        strategy_id:
+          type: string
+          example: STRAT-GROUP-DTI
+        name:
+          type: string
+          example: GroupGuaranteeDTI
+        version:
+          type: string
+          example: 1.0.0
+        dti_threshold:
+          type: number
+          minimum: 0.01
+          maximum: 100
+          description: Maximum DTI ratio (percent) eligible for auto-approval.
+          example: 40.0
+        hard_dti_ceiling:
+          type: number
+          minimum: 0.01
+          maximum: 100
+          description: Regulatory ceiling above which scoring returns HTTP 422.
+          example: 70.0
+        annual_interest_rate:
+          type: number
+          minimum: 0
+          maximum: 100
+          example: 18.0
+        amortization_type:
+          type: string
+          enum:
+            - flat
+            - declining
+            - seasonal
+          example: declining
+        active:
+          type: boolean
+          example: true
+        rule_expression:
+          type: string
+          description: Version-pinned declarative rule definition evaluated by the engine.
+        effective_from:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          example: USR-5001
+    StrategyListResponse:
+      type: object
+      required:
+        - items
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Strategy'
+        total:
+          type: integer
+          minimum: 0
+    SetActiveStrategyRequest:
+      type: object
+      required:
+        - strategy_id
+        - expected_version
+      properties:
+        strategy_id:
+          type: string
+          example: STRAT-SEASONAL-DTI
+        expected_version:
+          type: string
+          description: Optimistic concurrency guard against activating a stale rule version.
+          example: 1.1.0
+        reason:
+          type: string
+          maxLength: 500
+          example: Seasonal cash-flow band activation for harvest cycle.
+    SyncEvent:
+      type: object
+      required:
+        - event_id
+        - event_type
+        - occurred_at
+        - sha256_hash
+      properties:
+        event_id:
+          type: string
+          format: uuid
+          description: Client-generated UUID idempotency key for this event.
+        event_type:
+          type: string
+          enum:
+            - borrower_kyc
+            - collateral_photo
+            - group_enrollment
+            - loan_origination
+            - underwriting_score
+            - repayment_capture
+        occurred_at:
+          type: string
+          format: date-time
+          description: Device-local timestamp when the event was captured offline.
+        borrower_id:
+          type: string
+          example: BRW-8821
+        group_id:
+          type: string
+          example: GRP-104
+        loan_id:
+          type: string
+          example: MFI-2026-00412
+        installment_id:
+          type: string
+          example: INS-003
+        principal_amount:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '2500.00'
+        amount:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '312.50'
+        strategy_id:
+          type: string
+          example: STRAT-GROUP-DTI
+        asset_uri:
+          type: string
+          description: S3/MinIO object URI for compressed WebP collateral photo.
+          example: s3://mfi-collateral/2026/12/BRW-8821/photo-01.webp
+        sha256_hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+          description: SHA-256 digest of the canonical event payload or media bytes.
+        payload:
+          type: object
+          additionalProperties: true
+          description: Event-specific fields preserved verbatim in the append-only log.
+    SyncBatchRequest:
+      type: object
+      required:
+        - request_id
+        - idempotency_key
+        - events
+      properties:
+        request_id:
+          type: string
+          maxLength: 80
+          example: syc-2026-12-19-001
+        idempotency_key:
+          type: string
+          format: uuid
+          description: Batch-level UUID idempotency key; must match Idempotency-Key header.
+        device_id:
+          type: string
+          description: Registered field device identifier bound to the Ed25519 key.
+          example: DEV-8821
+        events:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/SyncEvent'
+    SyncConflict:
+      type: object
+      required:
+        - event_id
+        - reason
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          example: Payload hash mismatch for existing idempotency key.
+    SyncBatchResponse:
+      type: object
+      required:
+        - request_id
+        - processed_count
+        - duplicate_count
+        - rejected_count
+        - status
+      properties:
+        request_id:
+          type: string
+        idempotency_key:
+          type: string
+          format: uuid
+        processed_count:
+          type: integer
+          minimum: 0
+        duplicate_count:
+          type: integer
+          minimum: 0
+        rejected_count:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum:
+            - accepted
+            - partial_rejected
+            - rejected
+        conflicts:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncConflict'
+        accepted_at:
+          type: string
+          format: date-time
+    ScoreRequest:
+      type: object
+      required:
+        - borrower_id
+        - principal_amount
+        - monthly_income
+        - monthly_debt_obligations
+        - term_months
+        - amortization_type
+      properties:
+        loan_id:
+          type: string
+          example: MFI-2026-00412
+        borrower_id:
+          type: string
+          example: BRW-8821
+        group_id:
+          type: string
+          example: GRP-104
+        strategy_id:
+          type: string
+          description: Optional strategy selector; defaults to the active strategy.
+          example: STRAT-GROUP-DTI
+        principal_amount:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '2500.00'
+        monthly_income:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '480.00'
+        monthly_debt_obligations:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '96.00'
+        existing_group_exposure:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '750.00'
+        collateral_value:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '1200.00'
+        term_months:
+          type: integer
+          minimum: 1
+          maximum: 120
+          example: 12
+        amortization_type:
+          type: string
+          enum:
+            - flat
+            - declining
+            - seasonal
+        client_edge_dti:
+          type: number
+          description: Optional edge-computed provisional DTI for reconciliation comparison.
+          minimum: 0
+          example: 20.0
+    ScoreResponse:
+      type: object
+      required:
+        - score_id
+        - loan_id
+        - strategy_id
+        - rule_version
+        - dti_ratio
+        - risk_band
+        - verdict
+        - scored_at
+      properties:
+        score_id:
+          type: string
+          example: SCR-2026-00412
+        loan_id:
+          type: string
+          example: MFI-2026-00412
+        borrower_id:
+          type: string
+          example: BRW-8821
+        strategy_id:
+          type: string
+          example: STRAT-GROUP-DTI
+        rule_version:
+          type: string
+          description: Exact pinned rule version used, retained for audit reproducibility.
+          example: 1.0.0
+        dti_ratio:
+          type: number
+          minimum: 0
+          example: 20.0
+        risk_band:
+          type: string
+          enum:
+            - low
+            - medium
+            - high
+          example: low
+        verdict:
+          type: string
+          enum:
+            - auto_approve
+            - escalate
+            - decline
+          example: auto_approve
+        recommended_amount:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '2500.00'
+        threshold_used:
+          type: number
+          example: 40.0
+        hard_ceiling_exceeded:
+          type: boolean
+          example: false
+        reasons:
+          type: array
+          items:
+            type: string
+          example:
+            - DTI 20.0% is below auto-approval threshold 40.0%.
+            - Joint-liability group guarantee quorum satisfied.
+        scored_at:
+          type: string
+          format: date-time
+    ApprovalRequest:
+      type: object
+      required:
+        - loan_id
+        - maker_id
+        - checker_id
+        - decision
+        - maker_signature
+      properties:
+        loan_id:
+          type: string
+          example: MFI-2026-00412
+        maker_id:
+          type: string
+          description: Field Credit Officer who originated the loan (Maker).
+          example: USR-1001
+        checker_id:
+          type: string
+          description: >
+            Branch Underwriter or Risk/Credit Committee member approving as
+            Checker. Must differ from maker_id and match X-User-Id.
+          example: USR-2002
+        decision:
+          type: string
+          enum:
+            - approve
+            - reject
+          example: approve
+        decision_reason:
+          type: string
+          maxLength: 500
+          example: Group guarantee verified and DTI within policy band.
+        maker_signature:
+          type: string
+          description: Ed25519 signature from the Maker device over the loan application.
+          minLength: 64
+    ApprovalResponse:
+      type: object
+      required:
+        - approval_log_id
+        - loan_id
+        - maker_id
+        - checker_id
+        - decision
+        - loan_status
+        - approved_at
+      properties:
+        approval_log_id:
+          type: string
+          example: APL-2026-00412
+        loan_id:
+          type: string
+          example: MFI-2026-00412
+        maker_id:
+          type: string
+          example: USR-1001
+        checker_id:
+          type: string
+          example: USR-2002
+        decision:
+          type: string
+          enum:
+            - approved
+            - rejected
+          example: approved
+        loan_status:
+          type: string
+          enum:
+            - approved
+            - rejected
+          example: approved
+        ed25519_sig:
+          type: string
+          description: Non-repudiation signature recorded in tbl_approval_logs.
+        disbursement_ready:
+          type: boolean
+          example: true
+        approved_at:
+          type: string
+          format: date-time
+    Loan:
+      type: object
+      required:
+        - loan_id
+        - borrower_id
+        - principal_amount
+        - term_months
+        - amortization_type
+        - status
+        - created_at
+      properties:
+        loan_id:
+          type: string
+          example: MFI-2026-00412
+        borrower_id:
+          type: string
+          example: BRW-8821
+        group_id:
+          type: string
+          nullable: true
+          example: GRP-104
+        strategy_id:
+          type: string
+          example: STRAT-GROUP-DTI
+        rule_version:
+          type: string
+          example: 1.0.0
+        principal_amount:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '2500.00'
+        annual_interest_rate:
+          type: number
+          minimum: 0
+          maximum: 100
+          example: 18.0
+        term_months:
+          type: integer
+          minimum: 1
+          maximum: 120
+          example: 12
+        amortization_type:
+          type: string
+          enum:
+            - flat
+            - declining
+            - seasonal
+          example: declining
+        status:
+          type: string
+          enum:
+            - draft
+            - synced
+            - scored
+            - pending
+            - approved
+            - active
+            - closed
+            - defaulted
+          example: active
+        outstanding_principal:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '1875.00'
+        created_at:
+          type: string
+          format: date-time
+        disbursed_at:
+          type: string
+          format: date-time
+          nullable: true
+    LoanListResponse:
+      type: object
+      required:
+        - items
+        - total
+        - limit
+        - offset
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Loan'
+        total:
+          type: integer
+          minimum: 0
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+        offset:
+          type: integer
+          minimum: 0
+    DisbursementRequest:
+      type: object
+      required:
+        - disbursement_date
+        - channel
+        - treasury_reference
+      properties:
+        disbursement_date:
+          type: string
+          format: date-time
+        channel:
+          type: string
+          enum:
+            - bank_transfer
+            - mobile_money
+            - cash
+          example: mobile_money
+        treasury_reference:
+          type: string
+          maxLength: 80
+          example: TRS-2026-12-00412
+        checker_id:
+          type: string
+          description: Checker identifier associated with the prior approval.
+          example: USR-2002
+    AmortizationInstallment:
+      type: object
+      required:
+        - installment_id
+        - installment_number
+        - due_date
+        - opening_balance
+        - principal_due
+        - interest_due
+        - total_due
+        - closing_balance
+      properties:
+        installment_id:
+          type: string
+          example: INS-001
+        installment_number:
+          type: integer
+          minimum: 1
+          example: 1
+        due_date:
+          type: string
+          format: date
+          example: '2027-01-20'
+        opening_balance:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '2500.00'
+        principal_due:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '208.33'
+        interest_due:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '37.50'
+        total_due:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '245.83'
+        closing_balance:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '2291.67'
+        status:
+          type: string
+          enum:
+            - scheduled
+            - paid
+            - partial
+            - overdue
+          example: scheduled
+    DisbursementResponse:
+      type: object
+      required:
+        - loan_id
+        - status
+        - disbursed_amount
+        - schedule_id
+        - installment_count
+        - total_repayable
+        - schedule
+        - disbursed_at
+      properties:
+        loan_id:
+          type: string
+          example: MFI-2026-00412
+        status:
+          type: string
+          enum:
+            - active
+          example: active
+        disbursed_amount:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '2500.00'
+        schedule_id:
+          type: string
+          example: SCH-2026-00412
+        installment_count:
+          type: integer
+          minimum: 1
+          example: 12
+        total_repayable:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '2950.00'
+        first_due_date:
+          type: string
+          format: date
+          example: '2027-01-20'
+        schedule:
+          type: array
+          items:
+            $ref: '#/components/schemas/AmortizationInstallment'
+        disbursed_at:
+          type: string
+          format: date-time
+    RepaymentCaptureRequest:
+      type: object
+      required:
+        - loan_id
+        - installment_id
+        - amount
+        - idempotency_key
+        - capture_timestamp
+      properties:
+        loan_id:
+          type: string
+          example: MFI-2026-00412
+        installment_id:
+          type: string
+          example: INS-003
+        amount:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '312.50'
+        idempotency_key:
+          type: string
+          format: uuid
+          description: Receipt-level UUID idempotency key; must match header.
+          example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        capture_timestamp:
+          type: string
+          format: date-time
+          description: Offline capture timestamp recorded on the field device.
+          example: '2026-12-19T08:30:00Z'
+        channel:
+          type: string
+          enum:
+            - cash
+            - mobile_money
+            - bank_transfer
+          default: cash
+        collector_id:
+          type: string
+          example: USR-1001
+        client_receipt_hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+          description: SHA-256 hash of the signed offline receipt payload.
+    RepaymentCaptureResponse:
+      type: object
+      required:
+        - repayment_id
+        - loan_id
+        - installment_id
+        - amount
+        - recon_status
+        - remaining_principal
+        - received_at
+      properties:
+        repayment_id:
+          type: string
+          example: REP-9012
+        loan_id:
+          type: string
+          example: MFI-2026-00412
+        installment_id:
+          type: string
+          example: INS-003
+        amount:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '312.50'
+        recon_status:
+          type: string
+          enum:
+            - matched
+            - pending
+            - discrepancy
+          example: matched
+        remaining_principal:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '1875.00'
+        batch_id:
+          type: string
+          example: RECON-2026-12-19-B01
+        received_at:
+          type: string
+          format: date-time
+    ReconcileRequest:
+      type: object
+      required:
+        - from_date
+        - to_date
+      properties:
+        branch_id:
+          type: string
+          example: BR-07
+        loan_id:
+          type: string
+          description: Optional single-loan reconciliation scope.
+          example: MFI-2026-00412
+        from_date:
+          type: string
+          format: date
+          example: '2026-12-18'
+        to_date:
+          type: string
+          format: date
+          example: '2026-12-19'
+        force_rematch:
+          type: boolean
+          default: false
+          description: Reprocess previously matched repayments for this batch window.
+    ReconciliationDiscrepancy:
+      type: object
+      required:
+        - repayment_id
+        - expected_amount
+        - received_amount
+        - reason
+      properties:
+        repayment_id:
+          type: string
+          example: REP-9013
+        loan_id:
+          type: string
+          example: MFI-2026-00413
+        expected_amount:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '245.83'
+        received_amount:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '200.00'
+        reason:
+          type: string
+          example: Underpayment against installment INS-002.
+    ReconcileResponse:
+      type: object
+      required:
+        - batch_id
+        - matched_count
+        - discrepancy_count
+        - total_collected
+        - total_expected
+        - status
+        - reconciled_at
+      properties:
+        batch_id:
+          type: string
+          example: RECON-2026-12-19-B01
+        matched_count:
+          type: integer
+          minimum: 0
+          example: 42
+        discrepancy_count:
+          type: integer
+          minimum: 0
+          example: 1
+        total_collected:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '10312.50'
+        total_expected:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '10358.33'
+        status:
+          type: string
+          enum:
+            - matched
+            - discrepancy
+            - pending
+          example: discrepancy
+        discrepancies:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReconciliationDiscrepancy'
+        reconciled_at:
+          type: string
+          format: date-time
+    AuditLogEntry:
+      type: object
+      required:
+        - audit_id
+        - event_type
+        - actor_id
+        - actor_role
+        - prev_hash
+        - event_hash
+        - created_at
+      properties:
+        audit_id:
+          type: string
+          example: AUD-2026-000981
+        entity_type:
+          type: string
+          example: loan
+        entity_id:
+          type: string
+          example: MFI-2026-00412
+        event_type:
+          type: string
+          example: loan_approved
+        actor_id:
+          type: string
+          example: USR-2002
+        actor_role:
+          type: string
+          example: branch_underwriter
+        payload:
+          type: object
+          additionalProperties: true
+        prev_hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+          description: SHA-256 hash of the preceding audit record.
+        event_hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+          description: SHA-256(prev_hash || created_at || payload).
+        created_at:
+          type: string
+          format: date-time
+    AuditExportBundle:
+      type: object
+      required:
+        - exported_at
+        - export_format
+        - record_count
+        - chain_head_hash
+        - records
+      properties:
+        exported_at:
+          type: string
+          format: date-time
+        export_format:
+          type: string
+          enum:
+            - json
+            - csv
+            - pdf
+        record_count:
+          type: integer
+          minimum: 0
+        chain_head_hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        records:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditLogEntry'
+    AuditVerifyResponse:
+      type: object
+      required:
+        - status
+        - records_checked
+        - full_chain
+        - verified_at
+      properties:
+        status:
+          type: string
+          enum:
+            - valid
+            - invalid
+          example: valid
+        records_checked:
+          type: integer
+          minimum: 0
+          example: 981
+        chain_head_hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        broken_at_audit_id:
+          type: string
+          nullable: true
+          example: null
+        first_broken_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+        full_chain:
+          type: boolean
+          example: true
+        verified_at:
+          type: string
+          format: date-time
+        message:
+          type: string
+          example: All 981 audit records form a valid SHA-256 hash chain.
+    DashboardStats:
+      type: object
+      required:
+        - active_borrowers
+        - total_groups
+        - loans_pending_approval
+        - loans_active
+        - total_disbursed
+        - repayments_today
+        - outstanding_portfolio
+        - sync_events_24h
+        - recon_discrepancies_open
+        - audit_chain_valid
+        - generated_at
+      properties:
+        active_borrowers:
+          type: integer
+          minimum: 0
+          example: 1240
+        total_groups:
+          type: integer
+          minimum: 0
+          example: 86
+        loans_pending_approval:
+          type: integer
+          minimum: 0
+          example: 14
+        loans_active:
+          type: integer
+          minimum: 0
+          example: 312
+        total_disbursed:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '784500.00'
+        repayments_today:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '10312.50'
+        outstanding_portfolio:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+          example: '512340.00'
+        sync_events_24h:
+          type: integer
+          minimum: 0
+          example: 387
+        recon_discrepancies_open:
+          type: integer
+          minimum: 0
+          example: 1
+        audit_chain_valid:
+          type: boolean
+          example: true
+        generated_at:
+          type: string
+          format: date-time
