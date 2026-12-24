@@ -34,8 +34,9 @@ def main() -> None:
 
     joined = "\n".join(all_text).lower()
     assert "bred" not in joined and "flexcube" not in joined, "Forbidden BRED/FLEXCUBE reference found!"
+    assert "dark mode" not in joined, "Forbidden dark mode mention found in academic presentation!"
     assert notes_count == 20, f"Expected 20/20 speaker notes, got {notes_count}/20"
-    assert img_count >= 10, f"Expected >=10 embedded images (diagrams + app screenshots), got {img_count}"
+    assert img_count >= 8, f"Expected >=8 embedded images (diagrams + Light Mode app peek), got {img_count}"
 
     transitions = 0
     timings = 0
@@ -71,9 +72,10 @@ def main() -> None:
                     assert rid in valid_rids, f"Slide {idx} broken hlinkClick r:id={rid}"
                 hlinks += 1
 
+    assert hlinks == 0, f"Expected 0 artificial navigation hyperlinks, got {hlinks}"
     print(
         f"PPTX OOXML PASS: slides=20 images={img_count} notes={notes_count}/20 "
-        f"transitions={transitions}/20 timings={timings}/20 hlinks={hlinks} bred_flex=0"
+        f"transitions={transitions}/20 timings={timings}/20 hlinks={hlinks} dark_mode=0 bred_flex=0"
     )
 
 
