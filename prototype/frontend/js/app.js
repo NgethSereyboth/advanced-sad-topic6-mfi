@@ -13,6 +13,8 @@
     lastSyncBatch: [],
     replayDuplicates: 0,
     loans: [],
+    borrowers: [],
+    groups: [],
     auditLogs: [],
     reconBatches: []
   };
@@ -103,6 +105,30 @@
   // --------------------------------------------------------------------------
   // View 1: Field Edge (Quorum, Edge DTI, WebP <=500KB + SHA-256, Outbox)
   // --------------------------------------------------------------------------
+  async function hydrateKycReferenceData() {
+    const [groupsRes, borrowersRes] = await Promise.all([
+      API.listGroups(),
+      API.listBorrowers()
+    ]);
+    if (borrowersRes.ok && Array.isArray(borrowersRes.data)) {
+      uiState.borrowers = borrowersRes.data;
+    }
+    if (groupsRes.ok && Array.isArray(groupsRes.data) && groupsRes.data.length > 0) {
+      uiState.groups = groupsRes.data;
+      const groupSelect = $('kyc-group-select');
+      groupSelect.innerHTML = groupsRes.data
+        .map((g) => {
+          const count = Number(
+            g.member_count != null ? g.member_count : (g.members || []).length
+          );
+          const min = Number(g.min_quorum != null ? g.min_quorum : 3);
+          return `<option value="${escapeHtml(g.group_id)}" data-members="${count}" data-min="${min}">${escapeHtml(g.group_id)} &mdash; ${escapeHtml(g.group_name)} (${count}/${min} quorum)</option>`;
+        })
+        .join('');
+      updateGroupQuorumAndDti();
+    }
+  }
+
   function updateGroupQuorumAndDti() {
     const groupSelect = $('kyc-group-select');
     const opt = groupSelect.options[groupSelect.selectedIndex];
@@ -231,7 +257,8 @@
             : ev.status === 'PENDING'
               ? 'badge-amber'
               : 'badge-crimson';
-        const ref = ev.payload.fullName || ev.payload.loanId || ev.eventType;
+        const ref =
+          ev.payload.fullName || ev.payload.loanId || ev.payload.loan_id || ev.eventType;
         return `
           <tr>
             <td><strong>${escapeHtml(ev.eventType)}</strong><br><span class="field-hint">${escapeHtml(ref)}</span></td>
@@ -257,19 +284,47 @@
       return;
     }
 
+    if (
+      !uiState.processedPhoto ||
+      !/^[0-9a-f]{64}$/i.test(uiState.processedPhoto.sha256 || '')
+    ) {
+      showBanner('warning', 'Process or generate the WebP collateral photo before submitting so its SHA-256 hash can be verified.', true);
+      return;
+    }
+
+    if (uiState.borrowers.length === 0 || uiState.groups.length === 0) {
+      await hydrateKycReferenceData();
+    }
+
+    const groupId = groupSelect.value;
+    const fullName = $('kyc-full-name').value.trim();
+    const groupBorrowers = uiState.borrowers.filter((b) => b.group_id === groupId);
+    const borrower =
+      groupBorrowers.find(
+        (b) => String(b.full_name || '').trim().toLowerCase() === fullName.toLowerCase()
+      ) ||
+      groupBorrowers[0] ||
+      uiState.borrowers[0];
+
+    if (!borrower) {
+      showBanner('error', 'No registered borrower is available for the selected solidarity group.', true);
+      return;
+    }
+
     const payload = {
-      fullName: $('kyc-full-name').value.trim(),
+      borrower_id: borrower.borrower_id,
+      groupId,
+      fullName,
       nationalId: $('kyc-national-id').value.trim(),
       village: $('kyc-village').value.trim(),
-      groupId: groupSelect.value,
       groupQuorum: `${members}/${min}`,
       monthlyIncome: Number($('kyc-monthly-income').value),
       monthlyDebt: Number($('kyc-monthly-debt').value),
       loanAmount: Number($('kyc-loan-amount').value),
       termMonths: Number($('kyc-term-months').value),
       purpose: $('kyc-purpose').value.trim(),
-      photoSha256: uiState.processedPhoto ? uiState.processedPhoto.sha256 : 'pending-photo-hash',
-      photoSizeBytes: uiState.processedPhoto ? uiState.processedPhoto.sizeBytes : 0
+      photoSha256: uiState.processedPhoto.sha256,
+      photoSizeBytes: uiState.processedPhoto.sizeBytes
     };
 
     const actor = API.getActiveActor();
@@ -304,7 +359,9 @@
       pending.forEach((ev) => DB.updateEventStatus(ev.idempotencyKey, 'SYNCED', res.data));
       renderOutbox();
       await refreshLoansAndBalances();
-      showBanner('success', `Synced ${pending.length} event(s) idempotently (Created: ${res.data.created}, Duplicates Ignored: ${res.data.duplicates}).`);
+      const processed = Number((res.data && res.data.processed_count) || 0);
+      const duplicates = Number((res.data && res.data.duplicate_count) || 0);
+      showBanner('success', `Synced ${pending.length} event(s) idempotently (Processed: ${processed}, Duplicates Ignored: ${duplicates}).`);
     } else {
       showBanner('error', `Sync failed (HTTP ${res.status}): ${(res.data && res.data.detail) || 'Unknown error'}`, true);
     }
@@ -328,8 +385,8 @@
     for (let i = 0; i < 10; i += 1) {
       const res = await API.syncEvents(batch, batch[0].idempotencyKey);
       if (res.ok && res.data) {
-        totalCreated += Number(res.data.created || 0);
-        totalIgnored += Number(res.data.duplicates || 0);
+        totalCreated += Number(res.data.processed_count || 0);
+        totalIgnored += Number(res.data.duplicate_count || 0);
       }
     }
 
@@ -471,14 +528,19 @@
       const res = await API.scoreLoan(loanId);
       if (res.ok) {
         await refreshLoansAndBalances();
-        showBanner('info', `Authoritative DTI re-scored for ${loanId}: ${res.data.loan.dtiPercent}% using ${res.data.loan.strategyUsed}.`);
+        const scored = res.data || {};
+        showBanner(
+          'info',
+          `Authoritative DTI re-scored for ${loanId}: ${Number(scored.dti_ratio).toFixed(1)}% using ${scored.strategy_id} (v${scored.rule_version}) -> ${scored.verdict}.`
+        );
       }
     } else if (approveBtn || declineBtn) {
       clearAlerts();
       const btn = approveBtn || declineBtn;
       const loanId = btn.dataset.loanId;
       const decision = approveBtn ? 'APPROVED' : 'DECLINED';
-      const res = await API.approveLoan(loanId, decision);
+      const loan = uiState.loans.find((l) => l.loanId === loanId);
+      const res = await API.approveLoan(loanId, decision, loan ? loan.makerId : undefined);
 
       if (res.status === 403) {
         showBanner('error', res.data.detail || 'HTTP 403 Forbidden: Segregation of Duties violation.', true);
@@ -504,8 +566,12 @@
     const res = await API.disburseLoan(loanId, scheduleType, DB.uuidv4());
     if (res.ok) {
       await refreshLoansAndBalances();
-      renderAmortizationSchedule(res.data.loan);
-      showBanner('success', `Loan ${loanId} disbursed with dynamic ${scheduleType} amortization schedule.`);
+      const refreshed = uiState.loans.find((l) => l.loanId === loanId);
+      if (refreshed) renderAmortizationSchedule(refreshed);
+      showBanner(
+        'success',
+        `Loan ${loanId} disbursed with dynamic ${res.data.schedule_type || scheduleType} amortization schedule (${res.data.installment_count || 0} installments).`
+      );
     } else {
       showBanner('error', (res.data && res.data.detail) || `Disbursement failed (HTTP ${res.status})`, true);
     }
@@ -545,15 +611,24 @@
     }
     tbody.innerHTML = uiState.reconBatches
       .map((b) => {
-        const cls = b.status === 'Matched' ? 'badge-emerald' : 'badge-crimson';
+        const status = String(b.status || 'pending').toLowerCase();
+        const cls =
+          status === 'matched'
+            ? 'badge-emerald'
+            : status === 'discrepancy'
+              ? 'badge-crimson'
+              : 'badge-amber';
+        const label = status.charAt(0).toUpperCase() + status.slice(1);
+        const matched = Number(b.matched_count || 0);
+        const discrepancies = Number(b.discrepancy_count || 0);
         return `
           <tr>
-            <td><strong>${escapeHtml(b.batchId)}</strong><br><span class="field-hint">${escapeHtml(b.receiptRef)}</span></td>
-            <td class="num">${escapeHtml(b.loanId)}</td>
-            <td class="num">${formatUsd(b.expected)}</td>
-            <td class="num">${formatUsd(b.received)}</td>
-            <td class="num">${formatUsd(b.variance)}</td>
-            <td><span class="badge ${cls}">${escapeHtml(b.status)}</span></td>
+            <td><strong>${escapeHtml(b.batch_ref || `BATCH-${b.batch_id}`)}</strong><br><span class="field-hint">#${escapeHtml(b.batch_id)}</span></td>
+            <td class="num">${matched + discrepancies} receipt(s)</td>
+            <td class="num">${formatUsd(b.total_collected)}</td>
+            <td class="num">${matched} matched</td>
+            <td class="num">${discrepancies} discrepancy</td>
+            <td><span class="badge ${cls}">${escapeHtml(label)}</span></td>
           </tr>
         `;
       })
@@ -646,12 +721,17 @@
     await refreshAuditLogs();
     const res = await API.verifyAuditChain();
     const box = $('audit-chain-status-box');
-    if (res.ok && res.data.valid) {
+    const data = res.data || {};
+    if (res.ok && data.valid) {
       box.className = 'alert-banner success';
-      box.innerHTML = `<span><strong>CHAIN INTACT:</strong> ${escapeHtml(res.data.message)}</span>`;
+      const head = String(data.head_hash || '').slice(0, 16);
+      box.innerHTML = `<span><strong>CHAIN INTACT:</strong> ${escapeHtml(data.total_rows)} immutable audit record(s) verified; head ${escapeHtml(head)}&hellip;</span>`;
     } else {
       box.className = 'alert-banner error';
-      box.innerHTML = `<span><strong>TAMPER DETECTED:</strong> ${escapeHtml((res.data && res.data.message) || 'Hash mismatch')}</span>`;
+      const detail =
+        data.reason ||
+        (data.broken_at != null ? `Chain broken at audit_id ${data.broken_at}` : `Hash mismatch (HTTP ${res.status})`);
+      box.innerHTML = `<span><strong>TAMPER DETECTED:</strong> ${escapeHtml(detail)}</span>`;
     }
   }
 
@@ -759,6 +839,7 @@
     syncTopBar();
     updateGroupQuorumAndDti();
     renderOutbox();
+    hydrateKycReferenceData();
     refreshLoansAndBalances();
   }
 
