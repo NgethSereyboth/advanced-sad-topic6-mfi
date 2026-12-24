@@ -4,7 +4,7 @@
    ========================================================================== */
 
 :root {
-  /* Core Surfaces */
+  /* Core Surfaces (Light Mode) */
   --bg-page: #F7F5F0;          /* Warm Stone / Parchment */
   --bg-surface: #FFFFFF;       /* Crisp Paper Card */
   --bg-subtle: #EFECE4;        /* Recessed Ledger Header / Table Stripe */
@@ -71,4 +71,42 @@
 
   /* Layout */
   --max-width: 1380px;
+}
+
+/* Dark Mode */
+[data-theme="dark"] {
+  --bg-page: #0B1415;          /* Midnight Forest Editorial */
+  --bg-surface: #111F21;
+  --bg-subtle: #17292C;
+  --bg-inset: #1E3337;
+
+  --ink-primary: #EDF2F1;
+  --ink-secondary: #B8C9CB;
+  --ink-muted: #8AA2A5;
+  --ink-inverse: #0B1415;
+
+  --brand-primary: #2FA89F;
+  --brand-primary-hover: #3DC0B6;
+  --brand-tint: #133537;
+
+  --accent-amber: #E59A45;
+  --accent-amber-bg: #2B1F11;
+  --accent-amber-ink: #F7BE77;
+
+  --status-emerald: #34D399;
+  --status-emerald-bg: #0E2B22;
+  --status-emerald-ink: #6EE7B7;
+
+  --status-crimson: #F87171;
+  --status-crimson-bg: #2E1416;
+  --status-crimson-ink: #FCA5A5;
+
+  /* Borders & Rules */
+  --border-hairline: #253A3D;
+  --border-strong: #3E5A5E;
+  --border-focus: #2FA89F;
+
+  /* Elevation */
+  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.35);
+  --shadow-focus: 0 0 0 3px rgba(47, 168, 159, 0.35);
 }

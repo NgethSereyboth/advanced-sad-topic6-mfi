@@ -19,6 +19,10 @@
     reconBatches: []
   };
 
+  const themeState = {
+    mode: localStorage['mfi_theme'] || 'system'
+  };
+
   function $(id) {
     return document.getElementById(id);
   }
@@ -57,6 +61,31 @@
   function clearAlerts() {
     $('live-alert-region').innerHTML = '';
   }
+
+  // --------------------------------------------------------------------------
+  // Theme
+  // --------------------------------------------------------------------------
+  function applyTheme(mode) {
+    if (mode === 'system') {
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = prefersDark ? 'dark' : 'light';
+      themeState.mode = prefersDark ? 'dark' : 'light';
+    } else {
+      document.documentElement.dataset.theme = mode;
+      themeState.mode = mode;
+    }
+    localStorage['mfi_theme'] = themeState.mode;
+  }
+
+  // Set initial theme from persisted state
+  applyTheme(themeState.mode);
+
+  // Listen for system color scheme changes
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+    if (themeState.mode === 'system') {
+      applyTheme('system');
+    }
+  });
 
   // --------------------------------------------------------------------------
   // Navigation & Guided 3-Acts Tour
@@ -100,6 +129,32 @@
 
     const actor = API.getActiveActor();
     $('active-user-badge').textContent = `Acting as: ${actor.role} (${actor.userId})`;
+
+    // Respect auto-sync setting: if enabled and in offline mode, auto-switch to online
+    const autoSync = localStorage['mfi_auto_sync'] === 'true';
+    if (autoSync && mode === 'offline') {
+      DB.setNetworkMode('online');
+      syncTopBar();
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // Appearance: Settings Drawer
+  // --------------------------------------------------------------------------
+  function openSettingsDrawer() {
+    $('settings-drawer').classList.add('active');
+    $('settings-backdrop').classList.add('active');
+    document.body.style.overflow = 'hidden';
+    // Restore focus to open button on close later
+    $('settings-open-btn').setAttribute('data-was-focused', 'true');
+  }
+
+  function closeSettingsDrawer() {
+    $('settings-drawer').classList.remove('active');
+    $('settings-backdrop').classList.remove('active');
+    document.body.style.overflow = '';
+    // Focus restoration to open button
+    setTimeout(() => $('settings-open-btn').focus(), 100);
   }
 
   // --------------------------------------------------------------------------
@@ -161,7 +216,8 @@
   }
 
   async function compressCanvasToWebp(canvas, originalBytes) {
-    let quality = 0.78;
+    const qualityInput = $('setting-webp-quality');
+    let quality = qualityInput ? parseFloat(qualityInput.value) / 100 : 0.78;
     let blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', quality));
     while (blob && blob.size > 500 * 1024 && quality > 0.2) {
       quality -= 0.12;
@@ -219,6 +275,8 @@
     ctx.fillStyle = '#172121';
     ctx.font = '22px monospace';
     ctx.fillText(`Asset: Land Title & Solar Pump #KH-${Math.floor(1000 + Math.random() * 9000)}`, 48, 170);
+    ctx.fillStyle = '#F7F5F0';
+    ctx.font = 'bold 24px sans-serif';
     ctx.fillText(`GPS: 10.9942 N, 104.8819 E | ${new Date().toISOString().slice(0, 10)}`, 48, 215);
     ctx.strokeStyle = '#C26D1F';
     ctx.lineWidth = 4;
@@ -473,7 +531,7 @@
     const disbursed = uiState.loans.filter((l) => l.status === 'DISBURSED');
     const repaySel = $('repay-loan-select');
     if (disbursed.length === 0) {
-      repaySel.innerHTML = '<option value="">No DISBURSED loans available</option>';
+      repaySel.innerHTML = '<option value="">No DISBURSED loans available';
     } else {
       repaySel.innerHTML = disbursed
         .map((l) => `<option value="${escapeHtml(l.loanId)}">${escapeHtml(l.loanId)} &mdash; ${escapeHtml(l.borrowerName)} (Bal: ${formatUsd(l.remainingBalance)})</option>`)
@@ -785,12 +843,78 @@
   // Bootstrap
   // --------------------------------------------------------------------------
   function init() {
-    $('role-select').addEventListener('change', (e) => {
-      API.setActiveRole(e.target.value);
-      syncTopBar();
-      showBanner('info', `Active Role switched to ${e.target.value} (${API.getActiveActor().userId}).`);
+    // Theme toggle wiring already applied above via applyTheme + matchMedia
+
+    // Settings drawer open/close
+    $('settings-open-btn').addEventListener('click', openSettingsDrawer);
+
+    const drawerCloseBtn = $('settings-drawer').querySelector('.settings-drawer-close');
+    if (drawerCloseBtn) {
+      drawerCloseBtn.addEventListener('click', closeSettingsDrawer);
+    }
+    $('settings-backdrop').addEventListener('click', closeSettingsDrawer);
+
+    // Escape key to close drawer
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeSettingsDrawer();
+      }
     });
 
+    // Theme choice buttons
+    document.querySelectorAll('.theme-choice-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const theme = btn.dataset.themeChoice;
+        applyTheme(theme);
+        // Update active state
+        document.querySelectorAll('.theme-choice-btn').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+        btn.setAttribute('aria-pressed', 'true');
+      });
+    });
+
+    // WebP quality slider
+    const qualityInput = $('setting-webp-quality');
+    const qualityReadout = $('webp-quality-readout');
+    if (qualityInput) {
+      qualityInput.addEventListener('input', () => {
+        if (qualityReadout) {
+          qualityReadout.textContent = qualityInput.value;
+        }
+        // Re-compress the last processed photo with new quality
+        if (uiState.processedPhoto) {
+          const img = new Image();
+          img.src = uiState.processedPhoto.dataUrl;
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = img.width;
+            canvas.height = img.height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            compressCanvasToWebp(canvas, uiState.processedPhoto.originalBytes);
+          };
+        }
+      });
+    }
+
+    // Auto-sync checkbox
+    const autoSyncInput = $('setting-auto-sync');
+    if (autoSyncInput) {
+      autoSyncInput.addEventListener('change', () => {
+        localStorage['mfi_auto_sync'] = autoSyncInput.checked ? 'true' : 'false';
+        // Update network toggle appearance
+        syncTopBar();
+      });
+      // Initialize state
+      localStorage['mfi_auto_sync'] = autoSyncInput.checked ? 'true' : 'false';
+    }
+
+    // Reset demo button
+    const resetDemoBtn = $('setting-reset-demo-btn');
+    if (resetDemoBtn) {
+      resetDemoBtn.addEventListener('click', handleRestoreDemo);
+    }
+
+    // Network toggle
     $('network-toggle-btn').addEventListener('click', () => {
       const next = DB.getNetworkMode() === 'online' ? 'offline' : 'online';
       DB.setNetworkMode(next);

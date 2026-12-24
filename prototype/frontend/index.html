@@ -3,10 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MFI Rural Credit &amp; Offline-First Operations Console</title>
+  <title>MFI Rural Credit & Offline-First Operations Console</title>
   <link rel="stylesheet" href="./styles/tokens.css" />
   <link rel="stylesheet" href="./styles/app.css" />
+  <script>
+    // FOUC prevention: set theme before first paint
+    (function () {
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const storedTheme = localStorage.getItem('mfi_theme');
+      if (storedTheme === 'dark' || (storedTheme === null && prefersDark)) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    })();
+  </script>
 </head>
+
 <body>
   <a class="skip-link" href="#main-content">Skip to main workspace</a>
 
@@ -14,7 +25,7 @@
     <div class="topbar-inner">
       <div class="brand-block">
         <span class="brand-eyebrow">Topic Card 06 &middot; Inclusive Finance Operations</span>
-        <h1 class="brand-title">MFI Offline-First Field &amp; Underwriting Ledger</h1>
+        <h1 class="brand-title">MFI Offline-First Field & Underwriting Ledger</h1>
       </div>
 
       <div class="topbar-controls">
@@ -23,7 +34,7 @@
           <select id="role-select" class="role-select" aria-describedby="active-user-badge">
             <option value="Field Credit Officer">Field Credit Officer (usr-fco-01)</option>
             <option value="Branch Underwriter">Branch Underwriter (usr-uw-02)</option>
-            <option value="Risk &amp; Credit Committee">Risk &amp; Credit Committee (usr-rcc-03)</option>
+            <option value="Risk & Credit Committee">Risk & Credit Committee (usr-rcc-03)</option>
             <option value="Finance / Treasury">Finance / Treasury (usr-fin-04)</option>
             <option value="Central Bank Auditor">Central Bank Auditor (usr-aud-05)</option>
           </select>
@@ -46,6 +57,16 @@
         <div class="outbox-pill" aria-live="polite" id="outbox-badge">
           Outbox: <span class="num" id="outbox-pending-count">0</span> pending
         </div>
+
+        <button
+          type="button"
+          id="settings-open-btn"
+          class="btn btn-secondary"
+          aria-haspopup="dialog"
+          aria-controls="settings-drawer"
+        >
+          Settings
+        </button>
       </div>
     </div>
   </header>
@@ -103,7 +124,7 @@
     <div id="live-status-region" class="live-banner-region" aria-live="polite" aria-atomic="true"></div>
     <div id="live-alert-region" class="live-banner-region" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
-    <!-- ===================================================================
+    <!-- =================================================================== -->
          VIEW 1: FIELD EDGE (KYC, Group Quorum, WebP + SHA-256, Outbox Sync)
          =================================================================== -->
     <section id="view-field" class="view-panel" role="tabpanel" aria-labelledby="tab-field">
@@ -259,13 +280,13 @@
       </div>
     </section>
 
-    <!-- ===================================================================
+    <!-- =================================================================== -->
          VIEW 2: UNDERWRITING & MAKER-CHECKER
          =================================================================== -->
     <section id="view-underwriting" class="view-panel" role="tabpanel" aria-labelledby="tab-underwriting" hidden>
       <div class="view-header">
         <div>
-          <h2 class="view-title">Underwriting Strategy &amp; Maker-Checker SoD</h2>
+          <h2 class="view-title">Underwriting Strategy&amp; Maker-Checker SoD</h2>
           <p class="view-subtitle">Hot-swap scoring strategies without deployment, enforce Maker != Checker Segregation of Duties, and disburse dynamic schedules.</p>
         </div>
         <span class="badge badge-neutral" id="active-strategy-badge">Active Strategy: StandardDTI (v1.0)</span>
@@ -295,7 +316,7 @@
 
           <div class="card">
             <div class="card-header">
-              <h3 class="card-title">2. Disbursement &amp; Amortization Engine</h3>
+              <h3 class="card-title">2. Disbursement&amp; Amortization Engine</h3>
             </div>
             <div class="card-body">
               <div class="form-grid">
@@ -318,63 +339,63 @@
             </div>
           </div>
         </div>
+      </div>
 
-        <div class="card">
-          <div class="card-header">
-            <h3 class="card-title">Loan Approval Queue (Maker-Checker SoD Enforced)</h3>
-            <button type="button" id="refresh-loans-btn" class="btn btn-secondary btn-sm">Refresh Queue</button>
-          </div>
-          <div class="card-body">
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Loan ID</th>
-                    <th>Borrower &amp; Group</th>
-                    <th class="num">Principal</th>
-                    <th class="num">Auth DTI %</th>
-                    <th>Maker ID</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="loan-queue-body">
-                  <tr><td colspan="7" class="empty-cell">Loading loans...</td></tr>
-                </tbody>
-              </table>
-            </div>
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">Loan Approval Queue (Maker-Checker SoD Enforced)</h3>
+          <button type="button" id="refresh-loans-btn" class="btn btn-secondary btn-sm">Refresh Queue</button>
+        </div>
+        <div class="card-body">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Loan ID</th>
+                  <th>Borrower &amp; Group</th>
+                  <th class="num">Principal</th>
+                  <th class="num">Auth DTI %</th>
+                  <th>Maker ID</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="loan-queue-body">
+                <tr><td colspan="7" class="empty-cell">Loading loans...</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
+      </div>
 
-        <div class="card">
-          <div class="card-header">
-            <h3 class="card-title">Dynamic Amortization Schedule</h3>
-            <span class="badge badge-neutral num" id="schedule-summary-badge">No loan disbursed yet</span>
-          </div>
-          <div class="card-body">
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th class="num">#</th>
-                    <th>Due Date</th>
-                    <th class="num">Principal (USD)</th>
-                    <th class="num">Interest (USD)</th>
-                    <th class="num">Total Payment (USD)</th>
-                    <th class="num">Remaining Balance (USD)</th>
-                  </tr>
-                </thead>
-                <tbody id="amortization-table-body">
-                  <tr><td colspan="6" class="empty-cell">Approve and disburse a loan to inspect its dynamic amortization schedule.</td></tr>
-                </tbody>
-              </table>
-            </div>
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">Dynamic Amortization Schedule</h3>
+          <span class="badge badge-neutral num" id="schedule-summary-badge">No loan disbursed yet</span>
+        </div>
+        <div class="card-body">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th class="num">#</th>
+                  <th>Due Date</th>
+                  <th class="num">Principal (USD)</th>
+                  <th class="num">Interest (USD)</th>
+                  <th class="num">Total Payment (USD)</th>
+                  <th class="num">Remaining Balance (USD)</th>
+                </tr>
+              </thead>
+              <tbody id="amortization-table-body">
+                <tr><td colspan="6" class="empty-cell">Approve and disburse a loan to inspect its dynamic amortization schedule.</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ===================================================================
+    <!-- =================================================================== -->
          VIEW 3: REPAYMENT & AUTO-RECON
          =================================================================== -->
     <section id="view-repayment" class="view-panel" role="tabpanel" aria-labelledby="tab-repayment" hidden>
@@ -431,7 +452,7 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" style="margin-top: 1.25rem;">
           <div class="card-header">
             <h3 class="card-title">Updated Loan Balances</h3>
           </div>
@@ -482,7 +503,7 @@
       </div>
     </section>
 
-    <!-- ===================================================================
+    <!-- =================================================================== -->
          VIEW 4: CENTRAL BANK AUDIT
          =================================================================== -->
     <section id="view-audit" class="view-panel" role="tabpanel" aria-labelledby="tab-audit" hidden>
@@ -533,6 +554,53 @@
       </div>
     </section>
   </main>
+
+  <aside id="settings-drawer" class="settings-drawer" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+    <div class="settings-backdrop" id="settings-backdrop"></div>
+    <div>
+      <button type="button" class="settings-drawer-close" aria-label="Close settings drawer">
+        &times;
+      </button>
+      <h2 id="settings-title" class="settings-drawer-title">Settings</h2>
+      <div class="settings-section">
+        <h3 class="settings-section-label">Appearance (Theme)</h3>
+        <div class="theme-segmented">
+          <button type="button" class="theme-choice-btn" data-theme-choice="light" aria-pressed="false">Light</button>
+          <button type="button" class="theme-choice-btn" data-theme-choice="dark" aria-pressed="false">Dark</button>
+          <button type="button" class="theme-choice-btn" data-theme-choice="system" aria-pressed="false">System</button>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <h3 class="settings-section-label">Field Sync Preferences</h3>
+        <div class="setting-row">
+          <label for="setting-auto-sync">Auto-Sync on reconnect</label>
+          <input type="checkbox" id="setting-auto-sync" checked />
+        </div>
+        <div class="setting-row">
+          <label for="setting-webp-quality">Collateral WebP Quality</label>
+          <input type="range" id="setting-webp-quality" min="60" max="90" value="80" class="range-control" />
+          <span class="range-readout" id="webp-quality-readout">80</span>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <h3 class="settings-section-label">Edge Device Identity</h3>
+        <div class="device-card">
+          <div class="device-id">DEV-FCO-KH-01</div>
+          <div class="fingerprint">Ed25519 Keystore Fingerprint: <span class="fingerprint-value">AA:BB:CC:DD:EE:FF-0123456789ABCDEF</span></div>
+          <div class="storage-readout">Outbox storage: <span class="storage-value">2.3 MB / 50 MB</span></div>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <h3 class="settings-section-label">Demo Maintenance</h3>
+        <button type="button" id="setting-reset-demo-btn" class="btn btn-secondary btn-block">
+          Reset Demo Database & Clear Local Outbox
+        </button>
+      </div>
+    </div>
+  </aside>
 
   <script src="./js/offline-db.js"></script>
   <script src="./js/api.js"></script>
