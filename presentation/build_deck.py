@@ -1,1398 +1,808 @@
-"""Build the 15-Minute Executive Defense Presentation for Topic Card 06 (MFI).
+"""Build the 20-slide Up-Styled, Animated & Interactive Executive Defense PPTX
+for Topic Card 06: Microfinance Loan System (MFI).
 
-Generates `presentation/MFI_Topic6_Executive_Defense.pptx` (19 slides:
-14 main slides matching the 14:30 time budget + 5 backup Q&A slides)
-with full speaker notes, handoffs, and graceful diagram placeholders.
+Generates `presentation/MFI_Topic6_Executive_Defense.pptx` (20 slides:
+15 main slides = 14:30 + 5 backup Q&A slides) with:
+- Interactive Navigation Dock on every slide (Home, 6 Section Jump Pills,
+  Prev/Next buttons, proportional Progress Bar)
+- Real PowerPoint OOXML <p:transition> on every slide
+- Real staggered OOXML <p:timing> entrance animations on content shapes
+- Embedded 240-DPI architecture/UML/BPMN/ERD diagrams + live retina Light & Dark
+  Mode Playwright app screenshots inside browser frames
+- Full speaker notes & speaker handoffs embedded on all 20 slides
 """
 
+from __future__ import annotations
+
 from pathlib import Path
+from lxml import etree
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
-# ---------------------------------------------------------------------------
-# Paths & Theme Palette
-# ---------------------------------------------------------------------------
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
+DIAG_DIR = REPO_ROOT / "diagrams" / "rendered"
+SHOT_DIR = SCRIPT_DIR / "screenshots"
 OUTPUT_PATH = SCRIPT_DIR / "MFI_Topic6_Executive_Defense.pptx"
 
-NAVY = RGBColor(0x1B, 0x36, 0x5D)        # #1B365D Deep Navy
-SLATE = RGBColor(0x2C, 0x52, 0x82)       # #2C5282 Slate
-STONE = RGBColor(0xF7, 0xF5, 0xF0)       # #F7F5F0 Warm Stone
-TERRACOTTA = RGBColor(0xC2, 0x6D, 0x1F)  # #C26D1F Terracotta Accent
-EMERALD = RGBColor(0x04, 0x78, 0x57)     # #047857 Emerald
-CRIMSON = RGBColor(0xB9, 0x1C, 0x1C)     # #B91C1C Crimson
-
+# Editorial Inclusive-Finance + Boardroom Palette
+HERO_BG = RGBColor(0x0B, 0x1F, 0x2A)       # Deep Forest-Navy Hero
+DARK_BG = RGBColor(0x0B, 0x14, 0x15)       # Midnight Forest Dark Showcase
+DARK_CARD = RGBColor(0x11, 0x1F, 0x21)
+DARK_BORDER = RGBColor(0x25, 0x3A, 0x3D)
+STONE = RGBColor(0xF7, 0xF5, 0xF0)         # Warm Stone Light Canvas
 WHITE = RGBColor(0xFF, 0xFF, 0xFF)
-INK = RGBColor(0x1A, 0x20, 0x2C)
-MUTED = RGBColor(0x4A, 0x55, 0x68)
-BORDER = RGBColor(0xD6, 0xD3, 0xCD)
-LIGHT_NAVY = RGBColor(0xEB, 0xF1, 0xF8)
-LIGHT_EMERALD = RGBColor(0xEC, 0xFD, 0xF5)
-LIGHT_CRIMSON = RGBColor(0xFE, 0xF2, 0xF2)
-LIGHT_AMBER = RGBColor(0xFF, 0xF7, 0xED)
+SUBTLE = RGBColor(0xEF, 0xEC, 0xE4)
+NAVY = RGBColor(0x0F, 0x3D, 0x3E)          # Deep Forest-Teal
+TEAL_BRIGHT = RGBColor(0x2F, 0xA8, 0x9F)
+SLATE = RGBColor(0x2C, 0x52, 0x82)
+TERRACOTTA = RGBColor(0xC2, 0x6D, 0x1F)
+AMBER_LIGHT = RGBColor(0xFD, 0xF3, 0xE7)
+EMERALD = RGBColor(0x04, 0x78, 0x57)
+EMERALD_LIGHT = RGBColor(0xE6, 0xF4, 0xEF)
+CRIMSON = RGBColor(0xB9, 0x1C, 0x1C)
+CRIMSON_LIGHT = RGBColor(0xFC, 0xEA, 0xEA)
+INK = RGBColor(0x17, 0x21, 0x21)
+INK_LIGHT = RGBColor(0xED, 0xF2, 0xF1)
+MUTED = RGBColor(0x58, 0x66, 0x66)
+MUTED_LIGHT = RGBColor(0x9A, 0xC5, 0xC3)
+BORDER = RGBColor(0xD8, 0xD3, 0xC8)
 
-FONT_FAMILY = "Calibri"
-TOTAL_SLIDES = 19
+FONT = "Calibri"
+TOTAL_SLIDES = 20
+
+P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
+A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
+R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 
 
 # ---------------------------------------------------------------------------
-# Layout & Drawing Helpers
+# Shape & Styling Primitives
 # ---------------------------------------------------------------------------
-def set_slide_bg(slide, color=STONE):
+def set_bg(slide, color):
     bg = slide.background
     fill = bg.fill
     fill.solid()
     fill.fore_color.rgb = color
 
 
-def add_rect(slide, left, top, width, height, fill_color, border_color=None, border_pt=1.0, rounded=False):
-    shape_type = MSO_SHAPE.ROUNDED_RECTANGLE if rounded else MSO_SHAPE.RECTANGLE
-    shape = slide.shapes.add_shape(shape_type, Inches(left), Inches(top), Inches(width), Inches(height))
+def add_rect(slide, x, y, w, h, fill_c, border_c=None, border_pt=1.0, rounded=False):
+    st = MSO_SHAPE.ROUNDED_RECTANGLE if rounded else MSO_SHAPE.RECTANGLE
+    sh = slide.shapes.add_shape(st, Inches(x), Inches(y), Inches(w), Inches(h))
     if rounded:
-        shape.adjustments[0] = 0.04
-    shape.fill.solid()
-    shape.fill.fore_color.rgb = fill_color
-    if border_color is not None:
-        shape.line.color.rgb = border_color
-        shape.line.width = Pt(border_pt)
+        sh.adjustments[0] = 0.04
+    sh.fill.solid()
+    sh.fill.fore_color.rgb = fill_c
+    if border_c is not None:
+        sh.line.color.rgb = border_c
+        sh.line.width = Pt(border_pt)
     else:
-        shape.line.fill.background()
-    return shape
+        sh.line.fill.background()
+    return sh
 
 
-def add_pill(slide, left, top, width, height, text, fill_color, text_color=WHITE, font_size=11):
-    shape = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(left), Inches(top), Inches(width), Inches(height))
-    shape.adjustments[0] = 0.5
-    shape.fill.solid()
-    shape.fill.fore_color.rgb = fill_color
-    shape.line.fill.background()
-    tf = shape.text_frame
+def add_pill(slide, x, y, w, h, text, fill_c, text_c=WHITE, fs=10.5, border_c=None):
+    sh = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(x), Inches(y), Inches(w), Inches(h))
+    sh.adjustments[0] = 0.45
+    sh.fill.solid()
+    sh.fill.fore_color.rgb = fill_c
+    if border_c is not None:
+        sh.line.color.rgb = border_c
+        sh.line.width = Pt(0.9)
+    else:
+        sh.line.fill.background()
+    tf = sh.text_frame
     tf.word_wrap = False
     tf.vertical_anchor = MSO_ANCHOR.MIDDLE
-    tf.margin_left = tf.margin_right = Pt(6)
-    tf.margin_top = tf.margin_bottom = Pt(2)
+    tf.margin_left = tf.margin_right = Pt(5)
+    tf.margin_top = tf.margin_bottom = Pt(1)
     p = tf.paragraphs[0]
     p.alignment = PP_ALIGN.CENTER
-    run = p.add_run()
-    run.text = text
-    run.font.name = FONT_FAMILY
-    run.font.size = Pt(font_size)
-    run.font.bold = True
-    run.font.color.rgb = text_color
-    return shape
+    r = p.add_run()
+    r.text = text
+    r.font.name = FONT
+    r.font.size = Pt(fs)
+    r.font.bold = True
+    r.font.color.rgb = text_c
+    return sh
 
 
-def add_textbox(slide, left, top, width, height, text, font_size=12, bold=False, color=INK, align=PP_ALIGN.LEFT):
-    tb = slide.shapes.add_textbox(Inches(left), Inches(top), Inches(width), Inches(height))
+def add_txt(slide, x, y, w, h, text, fs=11, bold=False, color=INK, align=PP_ALIGN.LEFT):
+    tb = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
     tf = tb.text_frame
     tf.word_wrap = True
     tf.margin_left = tf.margin_right = Pt(4)
     tf.margin_top = tf.margin_bottom = Pt(2)
     p = tf.paragraphs[0]
     p.alignment = align
-    run = p.add_run()
-    run.text = text
-    run.font.name = FONT_FAMILY
-    run.font.size = Pt(font_size)
-    run.font.bold = bold
-    run.font.color.rgb = color
+    r = p.add_run()
+    r.text = text
+    r.font.name = FONT
+    r.font.size = Pt(fs)
+    r.font.bold = bold
+    r.font.color.rgb = color
     return tb
 
 
-def add_bullets(slide, left, top, width, height, items, font_size=11.5, color=INK, space_after=5):
-    """Add bullet items. Each item may be a str or (bold_lead, body_text) tuple."""
-    tb = slide.shapes.add_textbox(Inches(left), Inches(top), Inches(width), Inches(height))
+def add_bullets(slide, x, y, w, h, items, fs=10.8, color=INK, lead_color=NAVY, space_after=4):
+    tb = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
     tf = tb.text_frame
     tf.word_wrap = True
     tf.margin_left = tf.margin_right = Pt(4)
     tf.margin_top = tf.margin_bottom = Pt(2)
-
-    for idx, item in enumerate(items):
-        p = tf.paragraphs[0] if idx == 0 else tf.add_paragraph()
+    for i, item in enumerate(items):
+        p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
         p.space_after = Pt(space_after)
         p.line_spacing = 1.15
-
-        bullet_run = p.add_run()
-        bullet_run.text = "• "
-        bullet_run.font.name = FONT_FAMILY
-        bullet_run.font.size = Pt(font_size)
-        bullet_run.font.bold = True
-        bullet_run.font.color.rgb = TERRACOTTA
-
+        b = p.add_run()
+        b.text = "▪ "
+        b.font.name = FONT
+        b.font.size = Pt(fs)
+        b.font.bold = True
+        b.font.color.rgb = TERRACOTTA
         if isinstance(item, tuple):
             lead, rest = item
             r1 = p.add_run()
             r1.text = lead + " "
-            r1.font.name = FONT_FAMILY
-            r1.font.size = Pt(font_size)
+            r1.font.name = FONT
+            r1.font.size = Pt(fs)
             r1.font.bold = True
-            r1.font.color.rgb = NAVY
-
+            r1.font.color.rgb = lead_color
             r2 = p.add_run()
             r2.text = rest
-            r2.font.name = FONT_FAMILY
-            r2.font.size = Pt(font_size)
+            r2.font.name = FONT
+            r2.font.size = Pt(fs)
             r2.font.color.rgb = color
         else:
             r = p.add_run()
             r.text = item
-            r.font.name = FONT_FAMILY
-            r.font.size = Pt(font_size)
+            r.font.name = FONT
+            r.font.size = Pt(fs)
             r.font.color.rgb = color
     return tb
 
 
-def add_card(
-    slide,
-    left,
-    top,
-    width,
-    height,
-    title=None,
-    title_color=NAVY,
-    fill_color=WHITE,
-    border_color=BORDER,
-    accent_color=None,
-    title_size=13,
-):
-    add_rect(slide, left, top, width, height, fill_color, border_color=border_color, border_pt=1.0, rounded=True)
-    if accent_color is not None:
-        add_rect(slide, left, top, 0.08, height, accent_color, border_color=None, rounded=False)
-    if title:
-        tx_left = left + (0.18 if accent_color else 0.14)
-        add_textbox(slide, tx_left, top + 0.08, width - 0.28, 0.32, title, font_size=title_size, bold=True, color=title_color)
-
-
-def add_table(slide, left, top, width, height, headers, rows, col_widths=None, header_bg=NAVY, font_size=10):
-    n_rows = len(rows) + 1
-    n_cols = len(headers)
-    table_shape = slide.shapes.add_table(n_rows, n_cols, Inches(left), Inches(top), Inches(width), Inches(height))
-    table = table_shape.table
-
-    if col_widths:
-        for i, w in enumerate(col_widths):
-            table.columns[i].width = Inches(w)
-
-    for c_idx, h in enumerate(headers):
-        cell = table.cell(0, c_idx)
-        cell.fill.solid()
-        cell.fill.fore_color.rgb = header_bg
-        cell.vertical_anchor = MSO_ANCHOR.MIDDLE
-        cell.margin_left = cell.margin_right = Pt(6)
-        cell.margin_top = cell.margin_bottom = Pt(4)
-        p = cell.text_frame.paragraphs[0]
-        p.alignment = PP_ALIGN.LEFT
-        run = p.add_run()
-        run.text = h
-        run.font.name = FONT_FAMILY
-        run.font.size = Pt(font_size)
-        run.font.bold = True
-        run.font.color.rgb = WHITE
-
-    for r_idx, row in enumerate(rows):
-        bg_color = WHITE if r_idx % 2 == 0 else STONE
-        for c_idx, val in enumerate(row):
-            cell = table.cell(r_idx + 1, c_idx)
-            cell.fill.solid()
-            cell.fill.fore_color.rgb = bg_color
-            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
-            cell.margin_left = cell.margin_right = Pt(6)
-            cell.margin_top = cell.margin_bottom = Pt(3)
-            p = cell.text_frame.paragraphs[0]
-            p.alignment = PP_ALIGN.LEFT
-            run = p.add_run()
-            run.text = str(val)
-            run.font.name = FONT_FAMILY
-            run.font.size = Pt(font_size)
-            run.font.bold = (c_idx == 0)
-            run.font.color.rgb = NAVY if c_idx == 0 else INK
-    return table_shape
-
-
-def add_header(slide, title, subtitle, speaker_badge, time_pill, is_backup=False):
-    set_slide_bg(slide, STONE)
-    # Top navy bar
-    add_rect(slide, 0, 0, 13.333, 0.88, NAVY)
-    # Terracotta accent stripe
-    add_rect(slide, 0, 0.88, 13.333, 0.04, TERRACOTTA)
-
-    add_textbox(slide, 0.45, 0.10, 9.8, 0.42, title, font_size=21, bold=True, color=WHITE)
-    add_textbox(slide, 0.45, 0.50, 9.8, 0.30, subtitle, font_size=11.5, bold=False, color=RGBColor(0xCB, 0xD5, 0xE1))
-
-    badge_color = SLATE if is_backup else TERRACOTTA
-    pill_color = SLATE if is_backup else EMERALD
-    add_pill(slide, 10.65, 0.22, 1.15, 0.40, speaker_badge, badge_color, WHITE, font_size=11.5)
-    add_pill(slide, 11.90, 0.22, 1.00, 0.40, time_pill, pill_color, WHITE, font_size=11.5)
-
-
-def add_footer(slide, slide_num, section_label=""):
-    add_rect(slide, 0.45, 7.08, 12.433, 0.015, BORDER)
-    add_textbox(
-        slide,
-        0.45,
-        7.12,
-        5.5,
-        0.28,
-        "Topic Card 06: Offline-First Microfinance Loan System (MFI)",
-        font_size=9.5,
-        color=MUTED,
-    )
-    if section_label:
-        add_textbox(slide, 5.5, 7.12, 4.5, 0.28, section_label, font_size=9.5, color=SLATE, align=PP_ALIGN.CENTER)
-    add_textbox(
-        slide,
-        11.2,
-        7.12,
-        1.68,
-        0.28,
-        f"Slide {slide_num} / {TOTAL_SLIDES}",
-        font_size=9.5,
-        bold=True,
-        color=NAVY,
-        align=PP_ALIGN.RIGHT,
-    )
-
-
-def add_diagram_box(slide, left, top, width, height, candidate_paths, caption, placeholder_title, placeholder_bullets):
-    """Embed the first existing PNG from candidate_paths, or draw a clean placeholder box."""
-    add_rect(slide, left, top, width, height, WHITE, border_color=BORDER, border_pt=1.2, rounded=True)
-
-    found_path = None
-    for rel in candidate_paths:
-        p = REPO_ROOT / rel
-        if p.exists() and p.is_file():
-            found_path = p
-            break
-
-    if found_path is not None:
-        pad = 0.10
-        cap_h = 0.30
-        img_box_w = width - 2 * pad
-        img_box_h = height - 2 * pad - cap_h
-        # Add picture scaled to fit within box while preserving aspect ratio
-        pic = slide.shapes.add_picture(str(found_path), Inches(left + pad), Inches(top + pad))
-        ratio_w = img_box_w / (pic.width / 914400)
-        ratio_h = img_box_h / (pic.height / 914400)
-        scale = min(ratio_w, ratio_h)
-        new_w = (pic.width / 914400) * scale
-        new_h = (pic.height / 914400) * scale
-        pic.width = Inches(new_w)
-        pic.height = Inches(new_h)
-        pic.left = Inches(left + pad + (img_box_w - new_w) / 2)
-        pic.top = Inches(top + pad + (img_box_h - new_h) / 2)
-        add_textbox(
-            slide,
-            left + pad,
-            top + height - cap_h - 0.04,
-            width - 2 * pad,
-            cap_h,
-            f"{caption} ({found_path.name})",
-            font_size=9.5,
-            bold=True,
-            color=SLATE,
-            align=PP_ALIGN.CENTER,
-        )
+def add_card(slide, x, y, w, h, title, body, accent=NAVY, dark=False):
+    bg = DARK_CARD if dark else WHITE
+    bd = DARK_BORDER if dark else BORDER
+    tc = INK_LIGHT if dark else INK
+    lc = TEAL_BRIGHT if dark else NAVY
+    card = add_rect(slide, x, y, w, h, bg, bd, 1.0, rounded=True)
+    add_rect(slide, x, y, w, 0.06, accent)
+    add_txt(slide, x + 0.14, y + 0.10, w - 0.28, 0.28, title, fs=11.5, bold=True, color=accent if not dark else TEAL_BRIGHT)
+    if isinstance(body, list):
+        add_bullets(slide, x + 0.12, y + 0.38, w - 0.24, h - 0.44, body, fs=10.0, color=tc, lead_color=lc, space_after=3)
     else:
-        # Clean placeholder box when PNG hasn't been rendered/merged yet
-        add_rect(slide, left + 0.12, top + 0.12, width - 0.24, height - 0.50, LIGHT_NAVY, border_color=SLATE, border_pt=1.5, rounded=True)
-        add_pill(slide, left + 0.28, top + 0.26, 1.55, 0.28, "DIAGRAM SLOT", SLATE, WHITE, font_size=9.5)
-        add_textbox(slide, left + 1.95, top + 0.26, width - 2.25, 0.30, placeholder_title, font_size=12.5, bold=True, color=NAVY)
-        add_textbox(
-            slide,
-            left + 0.28,
-            top + 0.62,
-            width - 0.56,
-            0.28,
-            f"Expected asset: {candidate_paths[0]}",
-            font_size=9.5,
-            bold=False,
-            color=TERRACOTTA,
-        )
-        add_bullets(slide, left + 0.28, top + 0.94, width - 0.56, height - 1.45, placeholder_bullets, font_size=10.5, color=INK, space_after=4)
-        add_textbox(
-            slide,
-            left + 0.12,
-            top + height - 0.34,
-            width - 0.24,
-            0.28,
-            caption,
-            font_size=9.5,
-            bold=True,
-            color=SLATE,
-            align=PP_ALIGN.CENTER,
-        )
+        add_txt(slide, x + 0.14, y + 0.38, w - 0.28, h - 0.44, body, fs=10.2, color=tc)
+    return card
 
 
-def add_notes(slide, text):
-    notes_slide = slide.notes_slide
-    notes_slide.notes_text_frame.text = text.strip()
+def add_kpi_card(slide, x, y, w, h, value, label, sub, accent=NAVY, dark=False):
+    bg = DARK_CARD if dark else WHITE
+    bd = DARK_BORDER if dark else BORDER
+    sc = MUTED_LIGHT if dark else MUTED
+    card = add_rect(slide, x, y, w, h, bg, bd, 1.0, rounded=True)
+    add_rect(slide, x, y, 0.07, h, accent)
+    add_txt(slide, x + 0.16, y + 0.08, w - 0.24, 0.38, value, fs=20, bold=True, color=accent)
+    add_txt(slide, x + 0.16, y + 0.48, w - 0.24, 0.24, label, fs=10.5, bold=True, color=INK_LIGHT if dark else INK)
+    add_txt(slide, x + 0.16, y + 0.72, w - 0.24, 0.24, sub, fs=9.0, color=sc)
+    return card
+
+
+def add_picture_fit(slide, img_path: Path, x, y, max_w, max_h):
+    from PIL import Image
+    with Image.open(img_path) as im:
+        iw, ih = im.size
+    ratio = min(max_w / iw, max_h / ih)
+    w = iw * ratio
+    h = ih * ratio
+    px = x + (max_w - w) / 2
+    py = y + (max_h - h) / 2
+    return slide.shapes.add_picture(str(img_path), Inches(px), Inches(py), width=Inches(w), height=Inches(h))
+
+
+def add_browser_frame(slide, img_path: Path, x, y, w, h, url_text, dark=False):
+    bg = DARK_CARD if dark else WHITE
+    bar = RGBColor(0x17, 0x29, 0x2C) if dark else SUBTLE
+    bd = DARK_BORDER if dark else BORDER
+    uc = MUTED_LIGHT if dark else MUTED
+    frame = add_rect(slide, x, y, w, h, bg, bd, 1.2, rounded=True)
+    add_rect(slide, x, y, w, 0.28, bar, bd, 0.8)
+    for i, dot_c in enumerate((CRIMSON, TERRACOTTA, EMERALD)):
+        dot = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(x + 0.12 + i * 0.15), Inches(y + 0.09), Inches(0.09), Inches(0.09))
+        dot.fill.solid()
+        dot.fill.fore_color.rgb = dot_c
+        dot.line.fill.background()
+    add_txt(slide, x + 0.62, y + 0.04, w - 0.74, 0.20, url_text, fs=8.5, color=uc)
+    if img_path.exists():
+        add_picture_fit(slide, img_path, x + 0.06, y + 0.31, w - 0.12, h - 0.37)
+    else:
+        add_txt(slide, x + 0.2, y + h / 2 - 0.2, w - 0.4, 0.4, f"Missing screenshot: {img_path.name}", fs=10, color=CRIMSON, align=PP_ALIGN.CENTER)
+    return frame
+
+
+def add_header(slide, title, subtitle, speaker, time_budget, section_tag, dark=False):
+    bg = HERO_BG if dark else NAVY
+    add_rect(slide, 0, 0, 13.333, 0.88, bg)
+    add_rect(slide, 0, 0.88, 13.333, 0.04, TERRACOTTA)
+    add_txt(slide, 0.45, 0.08, 9.2, 0.42, title, fs=20, bold=True, color=WHITE)
+    add_txt(slide, 0.45, 0.50, 9.2, 0.28, subtitle, fs=10.5, color=MUTED_LIGHT)
+    add_pill(slide, 9.75, 0.24, 1.15, 0.34, section_tag, SLATE, WHITE, fs=9.5)
+    add_pill(slide, 11.00, 0.24, 0.90, 0.34, speaker, TERRACOTTA, WHITE, fs=9.5)
+    add_pill(slide, 12.00, 0.24, 0.92, 0.34, time_budget, EMERALD, WHITE, fs=9.5)
+
+
+def set_notes(slide, text: str):
+    ns = slide.notes_slide
+    tf = ns.notes_text_frame
+    tf.text = text
 
 
 # ---------------------------------------------------------------------------
-# Slide Builders (1–14 Main + 15–19 Backup Q&A)
+# Hyperlinks, Transitions & Staggered OOXML Entrance Animations
 # ---------------------------------------------------------------------------
-def build_slide_01(prs):
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    set_slide_bg(slide, NAVY)
+def wire_hlink_action(shape, action_str: str):
+    """Add an OOXML ppaction://hlinkshowjump hyperlink click on a shape."""
+    cNvPr = shape._element.find(".//" + qn("p:cNvPr"))
+    if cNvPr is None:
+        return
+    for old in cNvPr.findall(qn("a:hlinkClick")):
+        cNvPr.remove(old)
+    hlink = etree.SubElement(cNvPr, qn("a:hlinkClick"))
+    hlink.set(qn("r:id"), "")
+    hlink.set("action", action_str)
 
-    # Top accent bar & badges
-    add_rect(slide, 0, 0, 13.333, 0.10, TERRACOTTA)
-    add_pill(slide, 0.60, 0.38, 2.50, 0.34, "TOPIC CARD 06  |  PURE MFI", SLATE, WHITE, font_size=10.5)
-    add_pill(slide, 10.65, 0.38, 1.15, 0.36, "M1", TERRACOTTA, WHITE, font_size=11.5)
-    add_pill(slide, 11.90, 0.38, 1.00, 0.36, "0:30", EMERALD, WHITE, font_size=11.5)
 
-    # Main title & subtitle
-    add_textbox(
-        slide,
-        0.60,
-        0.92,
-        12.1,
-        0.90,
-        "Offline-First Microfinance Loan System (MFI)",
-        font_size=34,
-        bold=True,
-        color=WHITE,
-    )
-    add_textbox(
-        slide,
-        0.60,
-        1.78,
-        12.1,
-        0.55,
-        "Executive SAD Defense — 16 Deliverables across Hybrid RUP + Weekly Agile Sprints (8 Weeks, 4 Phase Gates)",
-        font_size=15,
-        color=RGBColor(0xCB, 0xD5, 0xE1),
-    )
+def wire_hlink_slide(src_slide, shape, target_slide):
+    """Add a schema-valid slide-to-slide hyperlink relationship on a shape."""
+    rId = src_slide.part.relate_to(target_slide.part, RT.SLIDE)
+    cNvPr = shape._element.find(".//" + qn("p:cNvPr"))
+    if cNvPr is None:
+        return
+    for old in cNvPr.findall(qn("a:hlinkClick")):
+        cNvPr.remove(old)
+    hlink = etree.SubElement(cNvPr, qn("a:hlinkClick"))
+    hlink.set(qn("r:id"), rId)
+    hlink.set("action", "ppaction://hlinkslide")
 
-    # 3 Core Pillars strip
-    pillars = [
-        ("Pillar 1: Offline-First Edge Sync", "Append-only SQLite/SQLCipher event log, WebP collateral <=500 KB, idempotent REST sync."),
-        ("Pillar 2: Data & BPMN Modeling", "Automated underwriting BPMN, 12-table 3NF/BCNF ERD, group guarantees & dynamic amortization."),
-        ("Pillar 3: Patterns & Compliance", "Strategy/Rules DTI scoring, deferred Ed25519 Maker-Checker SoD, hash-chained Central Bank audit."),
+
+def attach_transition_and_timing(slide, trans_kind: str, anim_shapes: list):
+    """Insert <p:transition> and staggered <p:timing> in strict OOXML child order."""
+    sld = slide._element
+    for tag in ("p:transition", "p:timing"):
+        el = sld.find(qn(tag))
+        if el is not None:
+            sld.remove(el)
+
+    # 1. <p:transition>
+    trans = etree.Element(f"{{{P_NS}}}transition")
+    trans.set("spd", "med")
+    if trans_kind == "push":
+        child = etree.SubElement(trans, f"{{{P_NS}}}push")
+        child.set("dir", "l")
+    elif trans_kind == "wipe":
+        child = etree.SubElement(trans, f"{{{P_NS}}}wipe")
+        child.set("dir", "r")
+    else:
+        etree.SubElement(trans, f"{{{P_NS}}}fade")
+    sld.append(trans)
+
+    # 2. <p:timing> with staggered entrance animations
+    timing = etree.Element(f"{{{P_NS}}}timing")
+    tnLst = etree.SubElement(timing, f"{{{P_NS}}}tnLst")
+    par_root = etree.SubElement(tnLst, f"{{{P_NS}}}par")
+    ctn_root = etree.SubElement(par_root, f"{{{P_NS}}}cTn")
+    ctn_root.set("id", "1")
+    ctn_root.set("dur", "indefinite")
+    ctn_root.set("restart", "never")
+    ctn_root.set("nodeType", "tmRoot")
+
+    child_root = etree.SubElement(ctn_root, f"{{{P_NS}}}childTnLst")
+    seq = etree.SubElement(child_root, f"{{{P_NS}}}seq")
+    seq.set("concurrent", "1")
+    seq.set("nextAc", "seek")
+
+    ctn_seq = etree.SubElement(seq, f"{{{P_NS}}}cTn")
+    ctn_seq.set("id", "2")
+    ctn_seq.set("dur", "indefinite")
+    ctn_seq.set("nodeType", "mainSeq")
+    seq_children = etree.SubElement(ctn_seq, f"{{{P_NS}}}childTnLst")
+
+    # Single automatic click group so animations play smoothly on slide entry
+    par_grp = etree.SubElement(seq_children, f"{{{P_NS}}}par")
+    ctn_grp = etree.SubElement(par_grp, f"{{{P_NS}}}cTn")
+    ctn_grp.set("id", "3")
+    ctn_grp.set("fill", "hold")
+    st_grp = etree.SubElement(ctn_grp, f"{{{P_NS}}}stCondLst")
+    cond_grp = etree.SubElement(st_grp, f"{{{P_NS}}}cond")
+    cond_grp.set("delay", "0")
+    grp_children = etree.SubElement(ctn_grp, f"{{{P_NS}}}childTnLst")
+
+    next_id = 4
+    seen_spids = set()
+    valid_shapes = []
+    for sh in anim_shapes:
+        if sh is not None and sh.shape_id not in seen_spids:
+            seen_spids.add(sh.shape_id)
+            valid_shapes.append(sh)
+
+    for idx, sh in enumerate(valid_shapes):
+        delay_ms = str(idx * 120)
+        par_item = etree.SubElement(grp_children, f"{{{P_NS}}}par")
+        ctn_item = etree.SubElement(par_item, f"{{{P_NS}}}cTn")
+        ctn_item.set("id", str(next_id))
+        next_id += 1
+        ctn_item.set("fill", "hold")
+        st_item = etree.SubElement(ctn_item, f"{{{P_NS}}}stCondLst")
+        cond_item = etree.SubElement(st_item, f"{{{P_NS}}}cond")
+        cond_item.set("delay", delay_ms)
+
+        item_children = etree.SubElement(ctn_item, f"{{{P_NS}}}childTnLst")
+        par_eff = etree.SubElement(item_children, f"{{{P_NS}}}par")
+        ctn_eff = etree.SubElement(par_eff, f"{{{P_NS}}}cTn")
+        ctn_eff.set("id", str(next_id))
+        next_id += 1
+        ctn_eff.set("presetID", "10")
+        ctn_eff.set("presetClass", "entr")
+        ctn_eff.set("presetSubtype", "0")
+        ctn_eff.set("fill", "hold")
+        ctn_eff.set("nodeType", "withEffect" if idx == 0 else "afterEffect")
+        st_eff = etree.SubElement(ctn_eff, f"{{{P_NS}}}stCondLst")
+        cond_eff = etree.SubElement(st_eff, f"{{{P_NS}}}cond")
+        cond_eff.set("delay", "0")
+
+        eff_children = etree.SubElement(ctn_eff, f"{{{P_NS}}}childTnLst")
+        set_el = etree.SubElement(eff_children, f"{{{P_NS}}}set")
+        cbhvr_set = etree.SubElement(set_el, f"{{{P_NS}}}cBhvr")
+        ctn_set = etree.SubElement(cbhvr_set, f"{{{P_NS}}}cTn")
+        ctn_set.set("id", str(next_id))
+        next_id += 1
+        ctn_set.set("dur", "1")
+        ctn_set.set("fill", "hold")
+        tgt_set = etree.SubElement(cbhvr_set, f"{{{P_NS}}}tgtEl")
+        sp_set = etree.SubElement(tgt_set, f"{{{P_NS}}}spTgt")
+        sp_set.set("spid", str(sh.shape_id))
+        attr_lst = etree.SubElement(cbhvr_set, f"{{{P_NS}}}attrNameLst")
+        attr_n = etree.SubElement(attr_lst, f"{{{P_NS}}}attrName")
+        attr_n.text = "style.visibility"
+        to_el = etree.SubElement(set_el, f"{{{P_NS}}}to")
+        str_val = etree.SubElement(to_el, f"{{{P_NS}}}strVal")
+        str_val.set("val", "visible")
+
+        anim_eff = etree.SubElement(eff_children, f"{{{P_NS}}}animEffect")
+        anim_eff.set("transition", "in")
+        anim_eff.set("filter", "fade")
+        cbhvr_eff = etree.SubElement(anim_eff, f"{{{P_NS}}}cBhvr")
+        ctn_ae = etree.SubElement(cbhvr_eff, f"{{{P_NS}}}cTn")
+        ctn_ae.set("id", str(next_id))
+        next_id += 1
+        ctn_ae.set("dur", "350")
+        tgt_ae = etree.SubElement(cbhvr_eff, f"{{{P_NS}}}tgtEl")
+        sp_ae = etree.SubElement(tgt_ae, f"{{{P_NS}}}spTgt")
+        sp_ae.set("spid", str(sh.shape_id))
+
+    # Next/Prev click condition lists on mainSeq
+    prev_cond = etree.SubElement(seq, f"{{{P_NS}}}prevCondLst")
+    pc = etree.SubElement(prev_cond, f"{{{P_NS}}}cond")
+    pc.set("evt", "onPrev")
+    pc.set("delay", "0")
+    ptgt = etree.SubElement(pc, f"{{{P_NS}}}tgtEl")
+    etree.SubElement(ptgt, f"{{{P_NS}}}sldTgt")
+
+    next_cond = etree.SubElement(seq, f"{{{P_NS}}}nextCondLst")
+    nc = etree.SubElement(next_cond, f"{{{P_NS}}}cond")
+    nc.set("evt", "onNext")
+    nc.set("delay", "0")
+    ntgt = etree.SubElement(nc, f"{{{P_NS}}}tgtEl")
+    etree.SubElement(ntgt, f"{{{P_NS}}}sldTgt")
+
+    sld.append(timing)
+
+
+def add_nav_dock(slide, slide_idx: int, all_slides: list, active_sec: str, dark: bool = False):
+    """Build sleek interactive bottom Navigation Dock with working slide jump links."""
+    dock_bg = RGBColor(0x0E, 0x1A, 0x1C) if dark else RGBColor(0xED, 0xE9, 0xDF)
+    dock_bd = DARK_BORDER if dark else BORDER
+    pill_idle = DARK_CARD if dark else WHITE
+    pill_ink = INK_LIGHT if dark else INK
+    add_rect(slide, 0, 7.04, 13.333, 0.42, dock_bg, dock_bd, 0.6)
+
+    # Proportional Progress Bar at very bottom
+    add_rect(slide, 0, 7.45, 13.333, 0.05, dock_bd)
+    add_rect(slide, 0, 7.45, 13.333 * (slide_idx / TOTAL_SLIDES), 0.05, TERRACOTTA)
+
+    # Home button
+    home_btn = add_pill(slide, 0.28, 7.10, 0.48, 0.29, "⌂", NAVY, WHITE, fs=11, border_c=dock_bd)
+    wire_hlink_action(home_btn, "ppaction://hlinkshowjump?jump=firstslide")
+
+    # 6 clickable section jump pills (target 1-based slide indices)
+    sections = [
+        ("Problem", 2),
+        ("BPMN", 5),
+        ("UML/ERD", 7),
+        ("Arch/Sec", 10),
+        ("Live App", 13),
+        ("Q&A", 15),
     ]
-    for idx, (ptitle, pdesc) in enumerate(pillars):
-        x = 0.60 + idx * 4.10
-        add_card(slide, x, 2.50, 3.92, 1.25, title=ptitle, title_color=NAVY, fill_color=STONE, border_color=BORDER, accent_color=TERRACOTTA, title_size=12)
-        add_textbox(slide, x + 0.18, 2.92, 3.60, 0.72, pdesc, font_size=10.5, color=INK)
-
-    # 6-Member Team Role Allocation Table
-    add_textbox(slide, 0.60, 3.95, 12.1, 0.32, "6-Member Team Role Allocation & Presentation Ownership", font_size=13, bold=True, color=WHITE)
-    headers = ["Member", "Role Title", "Chapter & Deliverable Ownership", "Defense Slot"]
-    rows = [
-        ["M1", "Lead Systems Analyst", "Ch. 1–3: Problem, Iceberg/5 Whys, Rich Picture, Stakeholders, IEEE SRS (D1–D3)", "Slides 1–4 (3:30)"],
-        ["M2", "Business Process Architect", "Ch. 4: As-Is Bottlenecks & To-Be Automated Underwriting BPMN (D4)", "Slides 5–6 (2:30)"],
-        ["M3", "UML & Behavioral Modeler", "Ch. 5–6: Extended Use Cases, UML Class, Sequence, Activity, State-Machine (D5–D7)", "Slides 7–8 (1:30)"],
-        ["M4", "Data & API Integration Engineer", "Ch. 7 & 11: 12-Table 3NF/BCNF ERD, Data Dictionary & OpenAPI Contracts (D8, D11)", "Slide 9 (1:30)"],
-        ["M5", "Solutions, Security & Cloud Architect", "Ch. 9–13: Edge-Sync Arch, GoF Patterns, STRIDE/SoD, Multi-AZ Cloud (D9–D10, D12–D13)", "Slides 10–12 (3:00)"],
-        ["M6", "UX, Prototype & QA/RTM Lead", "Phase 4: Living RTM, Weekly 10-Min Gates, Hybrid Demo & Deck (D14–D16)", "Slides 13–14 (2:30)"],
-    ]
-    add_table(slide, 0.60, 4.30, 12.13, 2.55, headers, rows, col_widths=[0.85, 2.65, 6.93, 1.70], header_bg=SLATE, font_size=10)
-
-    add_textbox(slide, 0.60, 7.05, 12.1, 0.30, "Target Pacing: 14:30 Presentation + 0:30 Buffer  |  Slide 1 / 19", font_size=10, color=RGBColor(0xCB, 0xD5, 0xE1), align=PP_ALIGN.RIGHT)
-
-    add_notes(
-        slide,
-        """[0:00 - 0:30 | Speaker: M1 — Lead Systems Analyst]
-Good morning, panel. We are presenting Topic Card 06: our Offline-First Microfinance Loan System (MFI), engineered across an 8-week Hybrid RUP and Weekly Agile cadence covering all 16 SAD deliverables.
-Our solution targets three core pillars: resilient offline-first edge synchronization for rural field officers, 3NF/BCNF relational integrity with automated BPMN underwriting, and Strategy/Rules credit scoring backed by cryptographic Maker-Checker Segregation of Duties.
-As shown on screen, each of our six specialists—M1 through M6—owns a distinct vertical slice of the SDLC and will walk you through our 14-minute-30-second defense, ending with a live 3-Act hybrid prototype demonstration.
-Let's begin with the rural microfinance problem context and root-cause analysis.""",
-    )
-
-
-def build_slide_02(prs):
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    add_header(
-        slide,
-        "Pain Points, Root-Cause Analysis & Rich Picture",
-        "Ch. 1 (D1): Why paper-based rural MFI lending fails borrowers and branches",
-        "M1",
-        "1:00",
-    )
-
-    # Left: 3 Core Pain Points + Iceberg/5 Whys
-    add_card(slide, 0.45, 1.12, 6.10, 2.55, title="3 Critical Rural MFI Pain Points (Visible Symptoms)", title_color=CRIMSON, accent_color=CRIMSON)
-    add_bullets(
-        slide,
-        0.65,
-        1.52,
-        5.75,
-        2.05,
-        [
-            ("10-Day Approval Delay:", "Field officers collect paper KYC & physical photos, then manually re-enter data at branches."),
-            ("Inconsistent DTI Scoring:", "Branch underwriters apply ad-hoc spreadsheets, causing credit-risk drift across regions."),
-            ("Manual Weekly Reconciliation:", "Field repayment receipts are reconciled manually every Friday, hiding cash discrepancies."),
-        ],
-        font_size=11,
-    )
-
-    add_card(slide, 0.45, 3.82, 6.10, 3.08, title="Iceberg Model & 5 Whys Root-Cause Chain", title_color=NAVY, accent_color=SLATE)
-    add_bullets(
-        slide,
-        0.65,
-        4.22,
-        5.75,
-        2.58,
-        [
-            ("Event (Tip):", "10-day loan turnaround & frequent duplicate/lost rural applications."),
-            ("Pattern:", "Offline 3G blackouts force paper workarounds and batched end-of-week branch trips."),
-            ("Structure (Why 1–3):", "No encrypted edge cache, no idempotent sync, and no centralized scoring rules engine."),
-            ("Mental Model (Why 4–5):", "Legacy assumption that branch connectivity is required for KYC, scoring, and SoD."),
-            ("Root Fix:", "Decouple capture from connectivity via append-only event logs + deferred SoD."),
-        ],
-        font_size=10.5,
-        space_after=4,
-    )
-
-    # Right: Rich Picture diagram or placeholder
-    add_diagram_box(
-        slide,
-        6.75,
-        1.12,
-        6.13,
-        5.78,
-        ["diagrams/rendered/fig1_rich_picture.png", "diagrams/rendered/rich_picture.png"],
-        "D1 Rich Picture: Rural Field Reality vs. Digital MFI Target",
-        "Rich Picture: 6 Stakeholders & Offline Friction Zones",
-        [
-            ("Rural Borrowers & Solidarity Groups:", "Need fast working capital without 3 branch trips."),
-            ("Field Credit Officers (3G Dead Zones):", "Carry paper forms + unverified camera photos."),
-            ("Branch Underwriters & Risk Committee:", "Overwhelmed by manual re-entry & inconsistent DTI."),
-            ("Finance/Treasury & Central Bank:", "Lack real-time recon & tamper-evident audit trails."),
-        ],
-    )
-
-    add_footer(slide, 2, "Phase 1: Discovery & Problem Analysis (D1)")
-
-    add_notes(
-        slide,
-        """[0:30 - 1:30 | Speaker: M1 — Lead Systems Analyst]
-Rural microfinance branches face three acute operational bottlenecks: a 10-day approval delay caused by paper KYC and manual branch re-entry, inconsistent Debt-to-Income scoring across branches, and manual end-of-week repayment reconciliation.
-Applying the Iceberg Model and 5 Whys reveals that the root cause is not staff inefficiency—it is a structural assumption that underwriting requires continuous branch connectivity. Because rural 3G drops frequently, field officers fall back to paper, creating duplicate records and un-auditable spreadsheet scoring.
-Our Rich Picture maps these friction zones across rural borrowers, field officers, branch underwriters, treasury, and regulators, pointing directly to an offline-first edge architecture.
-Next, I'll examine how our six stakeholder groups shape the system's governance.""",
-    )
-
-
-def build_slide_03(prs):
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    add_header(
-        slide,
-        "Stakeholder Power-Interest Matrix (Topic Card 06)",
-        "Ch. 2 (D2): Governance & engagement strategy across all 6 Card 06 actors",
-        "M1",
-        "1:00",
-    )
-
-    # 2x2 Power-Interest Quadrant
-    quads = [
-        (0.45, 1.12, "HIGH POWER / LOW INTEREST — Keep Satisfied", SLATE, LIGHT_NAVY, [
-            ("Central Bank Regulators:", "Mandate immutable audit logs, SoD, and rule-version traceability; periodic audit exports."),
-        ]),
-        (4.15, 1.12, "HIGH POWER / HIGH INTEREST — Manage Closely", CRIMSON, LIGHT_CRIMSON, [
-            ("Risk & Credit Committee:", "Own DTI scoring policy, grey-zone escalations, and Maker-Checker governance."),
-            ("Finance / Treasury Team:", "Execute disbursements, dynamic amortization, and automated daily reconciliation."),
-            ("Branch Underwriters:", "Perform authoritative DTI review and Checker co-sign before fund release."),
-        ]),
-        (0.45, 4.08, "LOW POWER / LOW INTEREST — Monitor", MUTED, WHITE, [
-            ("External IT / Cloud Ops (Secondary):", "Monitor multi-AZ uptime, backup health, and TLS/KMS key rotation."),
-        ]),
-        (4.15, 4.08, "LOW POWER / HIGH INTEREST — Keep Informed", EMERALD, LIGHT_EMERALD, [
-            ("Field Credit Officers:", "Daily primary users; need <=500 KB WebP capture, instant edge DTI pre-qual, 1-tap sync."),
-            ("Rural Borrowers & Solidarity Groups:", "Need transparent schedules, group quorum clarity, and <48h turnaround."),
-        ]),
-    ]
-    for x, y, title, tcolor, bg, bullets in quads:
-        add_card(slide, x, y, 3.55, 2.80, title=title, title_color=tcolor, fill_color=bg, border_color=BORDER, accent_color=tcolor, title_size=10.5)
-        add_bullets(slide, x + 0.18, y + 0.48, 3.25, 2.22, bullets, font_size=10.5, space_after=5)
-
-    # Right panel: Engagement & Conflict Resolution Summary
-    add_card(slide, 7.90, 1.12, 4.98, 5.76, title="Stakeholder Alignment & Design Drivers", title_color=NAVY, fill_color=WHITE, accent_color=TERRACOTTA, title_size=13)
-    headers = ["Stakeholder", "Primary Goal", "System Mechanism"]
-    rows = [
-        ["Rural Borrowers", "Fast, fair credit", "Digital KYC + <48h SLA"],
-        ["Field Officers", "Zero double-entry", "Offline SQLCipher + 1-tap sync"],
-        ["Underwriters", "Consistent risk", "Strategy DTI + 403 SoD guard"],
-        ["Risk Committee", "Policy control", "Hot-swap Strategy versioning"],
-        ["Finance/Treasury", "Zero recon drift", "Auto-recon batch engine"],
-        ["Central Bank", "Tamper-proof audit", "SHA-256 chained audit_logs"],
-    ]
-    add_table(slide, 8.08, 1.60, 4.64, 3.45, headers, rows, col_widths=[1.40, 1.45, 1.79], header_bg=NAVY, font_size=9.5)
-    add_bullets(
-        slide,
-        8.08,
-        5.20,
-        4.64,
-        1.55,
-        [
-            ("Key Tension Resolved:", "Field Officers want speed; Regulators & Risk want strict SoD."),
-            ("Resolution:", "Deferred cryptographic SoD—fast offline Maker capture + mandatory online Checker co-sign."),
-        ],
-        font_size=10.5,
-        space_after=4,
-    )
-
-    add_footer(slide, 3, "Phase 1: Stakeholder Analysis (D2)")
-
-    add_notes(
-        slide,
-        """[1:30 - 2:30 | Speaker: M1 — Lead Systems Analyst]
-Slide 3 maps all six Topic Card 06 stakeholders on a Power-Interest Matrix.
-In the Manage Closely quadrant sit the Risk & Credit Committee, Finance/Treasury, and Branch Underwriters—who govern DTI policy, Maker-Checker approvals, and disbursements. Central Bank Regulators hold high power with periodic audit interest, requiring tamper-evident hash-chained logs. Meanwhile, Field Credit Officers and Rural Borrowers have high daily interest and drive our offline UX and sub-48-hour SLA.
-The central stakeholder tension is speed versus compliance: field officers need instant offline capture, while regulators forbid single-user loan approval. We resolve this with deferred cryptographic Segregation of Duties.
-Now let's translate these stakeholder needs into formal MoSCoW functional and non-functional requirements.""",
-    )
-
-
-def build_slide_04(prs):
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    add_header(
-        slide,
-        "IEEE SRS: MoSCoW Functional & Measurable Non-Functional Requirements",
-        "Ch. 3 (D3): Baseline scope locked at Phase Gate 1 and traced in rtm/living_rtm.csv",
-        "M1",
-        "1:00",
-    )
-
-    # Left: FR-01..FR-08 MoSCoW Table
-    add_card(slide, 0.45, 1.12, 7.35, 5.76, title="Functional Requirements (FR-01 .. FR-08)", title_color=NAVY, accent_color=NAVY)
-    fr_headers = ["ID", "Requirement", "Priority", "RTM Anchor"]
-    fr_rows = [
-        ["FR-01", "Offline KYC & WebP Collateral Capture (<=500 KB)", "Must", "T-01 / TC-01"],
-        ["FR-02", "Solidarity Group Guarantee & Quorum Enforcement", "Must", "T-02 / TC-02"],
-        ["FR-03", "Configurable Strategy/Rules DTI Credit Scoring", "Must", "T-03 / TC-03"],
-        ["FR-04", "Automated Underwriting & Maker-Checker SoD (403)", "Must", "T-04 / TC-04"],
-        ["FR-05", "Dynamic Amortization & Loan Disbursement", "Must", "T-05 / TC-05"],
-        ["FR-06", "Offline Repayment Capture & Auto-Reconciliation", "Must", "T-06 / TC-06"],
-        ["FR-07", "Hash-Chained Audit Export & Tamper Verification", "Must", "T-07 / TC-07"],
-        ["FR-08", "SMS / Push Repayment Reminders & Offline Receipt", "Should", "Phase 4 Ext."],
-    ]
-    add_table(slide, 0.62, 1.56, 7.02, 5.10, fr_headers, fr_rows, col_widths=[0.75, 4.17, 0.85, 1.25], header_bg=NAVY, font_size=10)
-
-    # Right: NFR-01..NFR-06 Measurable Targets
-    add_card(slide, 8.00, 1.12, 4.88, 5.76, title="Measurable Non-Functional Targets (NFR-01 .. NFR-06)", title_color=EMERALD, accent_color=EMERALD)
-    nfr_headers = ["ID", "Quality Attribute", "Measurable Target"]
-    nfr_rows = [
-        ["NFR-01", "Audit Integrity", "100% SHA-256 hash-chained; 0 undetected tampers"],
-        ["NFR-02", "Offline Endurance", ">= 14 days local SQLCipher operation without 3G"],
-        ["NFR-03", "Idempotent Sync", "0 duplicate loans across 100x retry replay"],
-        ["NFR-04", "Media Efficiency", "WebP collateral <= 500 KB/app; 3NF URI+hash only"],
-        ["NFR-05", "SoD Enforcement", "0 Maker=Checker bypasses (HTTP 403 enforced)"],
-        ["NFR-06", "Approval Latency", "< 48h end-to-end SLA (down from 10 days)"],
-    ]
-    add_table(slide, 8.16, 1.56, 4.56, 3.85, nfr_headers, nfr_rows, col_widths=[0.80, 1.35, 2.41], header_bg=EMERALD, font_size=9.5)
-
-    add_card(slide, 8.16, 5.55, 4.56, 1.15, title="Scope Guardrail (Assumptions & Constraints)", title_color=TERRACOTTA, fill_color=LIGHT_AMBER, accent_color=TERRACOTTA, title_size=10.5)
-    add_textbox(
-        slide,
-        8.32,
-        5.92,
-        4.28,
-        0.70,
-        "Pure MFI scope; 8-week schedule protected by MoSCoW freeze after Week 6 and mandatory 10-min weekly RTM gates.",
-        font_size=9.8,
-        color=INK,
-    )
-
-    add_footer(slide, 4, "Phase 1: IEEE SRS & Requirements Baseline (D3)")
-
-    add_notes(
-        slide,
-        """[2:30 - 3:30 | Speaker: M1 — Lead Systems Analyst]
-Our IEEE SRS locks seven Must-Have functional requirements—FR-01 through FR-07—covering offline KYC and collateral capture, solidarity group quorum checks, Strategy DTI scoring, Maker-Checker SoD, dynamic amortization, automated repayment reconciliation, and Central Bank audit export, plus FR-08 as a Should-Have.
-Every NFR has a hard verification threshold: 14 days of offline endurance, zero duplicates across 100x sync replays, WebP payloads under 500 kilobytes, zero SoD bypasses, and a reduction in approval turnaround from 10 days to under 48 hours.
-With our requirements baselined, I'll hand over to M2 to walk through our As-Is bottlenecks and To-Be BPMN process re-engineering.""",
-    )
-
-
-def build_slide_05(prs):
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    add_header(
-        slide,
-        "As-Is BPMN: Manual Bottlenecks & Red Failure Zones",
-        "Ch. 4 (D4): Visualizing why paper handoffs create a 10-day approval lag",
-        "M2",
-        "1:15",
-    )
-
-    # Left: As-Is BPMN Diagram
-    add_diagram_box(
-        slide,
-        0.45,
-        1.12,
-        8.35,
-        5.76,
-        ["diagrams/rendered/fig2a_as_is_bpmn.png"],
-        "Figure 2a: As-Is MFI Loan Process (Red Bottleneck Callouts)",
-        "As-Is BPMN (Pools: Borrower, Field Officer, Branch, Finance)",
-        [
-            ("Red Bottleneck #1 (Paper Re-Entry):", "Field Officer collects paper KYC -> travels to branch -> manual re-entry (+5–10 days)."),
-            ("Red Bottleneck #2 (DTI Drift):", "Branch Underwriter scores DTI in local spreadsheets -> inconsistent branch decisions."),
-            ("Red Bottleneck #3 (Weekly Recon):", "Field repayments held until Friday -> manual ledger matching & missing receipt disputes."),
-        ],
-    )
-
-    # Right: Bottleneck Impact Cards
-    add_card(slide, 9.00, 1.12, 3.88, 1.80, title="Bottleneck 1: Paper Re-Entry", title_color=CRIMSON, fill_color=LIGHT_CRIMSON, accent_color=CRIMSON, title_size=12)
-    add_bullets(
-        slide,
-        9.18,
-        1.52,
-        3.56,
-        1.30,
-        [
-            ("Root Delay:", "10-day average approval cycle."),
-            ("Error Rate:", "Manual transcription typos & lost physical photos."),
-        ],
-        font_size=10.5,
-    )
-
-    add_card(slide, 9.00, 3.08, 3.88, 1.80, title="Bottleneck 2: Ad-Hoc DTI", title_color=CRIMSON, fill_color=LIGHT_CRIMSON, accent_color=CRIMSON, title_size=12)
-    add_bullets(
-        slide,
-        9.18,
-        3.48,
-        3.56,
-        1.30,
-        [
-            ("Policy Drift:", "No versioned rules; branch-level subjectivity."),
-            ("Audit Gap:", "Cannot reproduce why a loan was approved 6 months ago."),
-        ],
-        font_size=10.5,
-    )
-
-    add_card(slide, 9.00, 5.04, 3.88, 1.84, title="Bottleneck 3: Friday Recon", title_color=CRIMSON, fill_color=LIGHT_CRIMSON, accent_color=CRIMSON, title_size=12)
-    add_bullets(
-        slide,
-        9.18,
-        5.44,
-        3.56,
-        1.34,
-        [
-            ("Batch Lag:", "5–7 day blind spot in portfolio arrears."),
-            ("Discrepancies:", "Manual cash-to-ledger matching by Finance."),
-        ],
-        font_size=10.5,
-    )
-
-    add_footer(slide, 5, "Phase 1: As-Is Business Process Analysis (D4)")
-
-    add_notes(
-        slide,
-        """[3:30 - 4:45 | Speaker: M2 — Business Process Architect]
-Thank you, M1. Slide 5 presents our As-Is BPMN across four swimlanes: Rural Borrower, Field Credit Officer, Branch Underwriter, and Finance/Treasury.
-We highlighted three red bottleneck zones. First, paper KYC and physical collateral photos force a physical trip back to the branch for manual re-entry, driving the 10-day approval delay. Second, branch underwriters calculate DTI using inconsistent local spreadsheets with zero rule-version traceability. Third, field repayments sit unrecorded in the central ledger until manual Friday reconciliation.
-Now let's look at how our To-Be BPMN eliminates every one of these manual handoffs.""",
-    )
-
-
-def build_slide_06(prs):
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    add_header(
-        slide,
-        "To-Be BPMN: Automated Gateways & KPI Transformation",
-        "Ch. 4 (D4): Edge-sync capture, Strategy XOR gateways & automated reconciliation",
-        "M2",
-        "1:15",
-    )
-
-    # Left: To-Be BPMN Diagram
-    add_diagram_box(
-        slide,
-        0.45,
-        1.12,
-        8.35,
-        5.76,
-        ["diagrams/rendered/fig2b_to_be_bpmn.png"],
-        "Figure 2b: To-Be Automated MFI Process (Green Automation Gateways)",
-        "To-Be BPMN (Edge Sync + Strategy Gateways + Auto-Recon)",
-        [
-            ("Green Gateway #1 (Offline Edge):", "T-01/T-02 capture KYC, WebP photo & group quorum locally; instant edge DTI pre-qual."),
-            ("Green Gateway #2 (Strategy XOR):", "T-03/T-04 run versioned Strategy DTI; auto-approve low risk or escalate Maker-Checker."),
-            ("Green Gateway #3 (Auto-Recon):", "T-06/T-07 match offline repayment receipts against dynamic schedules automatically."),
-        ],
-    )
-
-    # Right: KPI Delta Table & Highlights
-    add_card(slide, 9.00, 1.12, 3.88, 3.55, title="As-Is vs. To-Be KPI Delta", title_color=EMERALD, fill_color=WHITE, accent_color=EMERALD, title_size=12.5)
-    kpi_headers = ["Metric", "As-Is", "To-Be"]
-    kpi_rows = [
-        ["Approval SLA", "10 Days", "< 48 Hours (-80%)"],
-        ["Data Re-Entry", "100% Manual", "0% (Idempotent Sync)"],
-        ["DTI Consistency", "Ad-hoc", "100% Version-Pinned"],
-        ["Repayment Recon", "Weekly Manual", "Real-Time Auto-Match"],
-        ["Audit Trail", "Paper / Logs", "SHA-256 Hash Chain"],
-    ]
-    add_table(slide, 9.15, 1.58, 3.58, 2.90, kpi_headers, kpi_rows, col_widths=[1.25, 0.95, 1.38], header_bg=EMERALD, font_size=9.5)
-
-    add_card(slide, 9.00, 4.84, 3.88, 2.04, title="BPMN Quality & Gateways", title_color=NAVY, fill_color=LIGHT_EMERALD, accent_color=EMERALD, title_size=12)
-    add_bullets(
-        slide,
-        9.18,
-        5.24,
-        3.56,
-        1.55,
-        [
-            ("XOR Policy Gate:", "Cleanly routes low-risk vs. grey-zone loans to Risk Committee."),
-            ("Event-Based Sync:", "Timer/signal boundary events handle 3G retries without duplicate bookings."),
-        ],
-        font_size=10.5,
-    )
-
-    add_footer(slide, 6, "Phase 1: To-Be Process Re-Engineering (D4)")
-
-    add_notes(
-        slide,
-        """[4:45 - 6:00 | Speaker: M2 — Business Process Architect]
-In our To-Be BPMN, green automation gateways replace every red bottleneck.
-Field Credit Officers capture KYC, solidarity group consent, and compressed WebP collateral photos offline, receiving instant edge DTI pre-qualification. Upon connectivity, the sync engine replays append-only events idempotently, executes the authoritative Strategy DTI model, and routes loans through an XOR policy gateway—auto-approving low-risk loans or escalating grey-zone cases for Maker-Checker review. Finally, field repayments auto-reconcile against dynamic amortization schedules.
-This cuts approval turnaround by 80%—from 10 days to under 48 hours—and eliminates manual Friday reconciliation.
-I'll now pass to M3 to present our UML domain and behavioral models.""",
-    )
-
-
-def build_slide_07(prs):
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    add_header(
-        slide,
-        "UML Class Diagram & Strategy/Rules Scoring Design",
-        "Ch. 5–6 (D5–D6): Domain entities, composition & pluggable ScoringStrategy",
-        "M3",
-        "0:45",
-    )
-
-    add_diagram_box(
-        slide,
-        0.45,
-        1.12,
-        8.25,
-        5.76,
-        ["diagrams/rendered/fig3_uml_class.png"],
-        "Figure 3: UML Class Diagram with ScoringStrategy Interface",
-        "UML Class Diagram (Core Domain + Strategy Pattern)",
-        [
-            ("Aggregates & Composition:", "Borrower -> SolidarityGroup (quorum), LoanApplication *-- CollateralAsset & AmortizationSchedule."),
-            ("Strategy Interface:", "<<interface>> ScoringStrategy implemented by StandardDTI, GroupGuaranteeDTI, SeasonalCashFlowDTI."),
-            ("Audit & Sync:", "OfflineEventLog & AuditLogEntry capture idempotency_key and sha256_hash."),
-        ],
-    )
-
-    add_card(slide, 8.90, 1.12, 3.98, 2.75, title="Extended Use Cases (D5)", title_color=NAVY, accent_color=SLATE, title_size=12)
-    add_bullets(
-        slide,
-        9.08,
-        1.52,
-        3.64,
-        2.25,
-        [
-            ("UC-01:", "Offline Origination & Idempotent Sync."),
-            ("UC-02:", "Solidarity Group Quorum Attestation."),
-            ("UC-03:", "Strategy DTI Appraisal & SoD Approval."),
-            ("UC-04:", "Offline Repayment & Auto-Reconciliation."),
-        ],
-        font_size=10.5,
-    )
-
-    add_card(slide, 8.90, 4.02, 3.98, 2.86, title="Why Composition & Strategy?", title_color=TERRACOTTA, fill_color=LIGHT_AMBER, accent_color=TERRACOTTA, title_size=12)
-    add_bullets(
-        slide,
-        9.08,
-        4.42,
-        3.64,
-        2.35,
-        [
-            ("Zero Branch Drift:", "ScoringStrategy decouples DTI math from LoanApplication."),
-            ("Hot-Swappable:", "Risk Committee activates new rule versions without app redeployment."),
-            ("Strong Ownership:", "CollateralAsset and AmortizationSchedule are composed under LoanApplication."),
-        ],
-        font_size=10.5,
-    )
-
-    add_footer(slide, 7, "Phase 2: Domain Modeling & Class Design (D5–D6)")
-
-    add_notes(
-        slide,
-        """[6:00 - 6:45 | Speaker: M3 — UML & Behavioral Modeler]
-Thank you, M2. Slide 7 shows our UML Class Diagram grounded in four fully dressed Extended Use Cases—UC-01 through UC-04.
-At the center is LoanApplication, composed with CollateralAsset and AmortizationSchedule, and linked to SolidarityGroup to enforce minimum guarantor quorum.
-Crucially, credit appraisal delegates to the ScoringStrategy interface, realized by StandardDTI, GroupGuaranteeDTI, and SeasonalCashFlowDTI. This lets the Risk & Credit Committee swap or version scoring models without touching mobile client code.
-Next, let's see how loan states and Segregation of Duties are enforced dynamically.""",
-    )
-
-
-def build_slide_08(prs):
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    add_header(
-        slide,
-        "Loan Lifecycle State-Machine & Maker-Checker SoD",
-        "Ch. 6 (D7): Guarded state transitions preventing premature disbursement or self-approval",
-        "M3",
-        "0:45",
-    )
-
-    add_diagram_box(
-        slide,
-        0.45,
-        1.12,
-        8.25,
-        5.76,
-        ["diagrams/rendered/fig5_loan_statemachine.png"],
-        "Figure 5: Loan Lifecycle State-Machine (SM-01) with SoD Guards",
-        "State-Machine SM-01: Draft -> PendingSync -> Scored -> Approved -> Disbursed -> Active -> Closed",
-        [
-            ("Offline States:", "DraftOffline -> QueuedForSync (Ed25519 Maker signature attached)."),
-            ("Underwriting Gate:", "Scored -> AutoApproved (low risk) OR PendingChecker (grey zone / high value)."),
-            ("SoD Guard:", "[maker_id != checker_id AND quorum_met] required before Disbursed transition."),
-        ],
-    )
-
-    add_card(slide, 8.90, 1.12, 3.98, 2.85, title="Critical Transition Guards", title_color=CRIMSON, fill_color=LIGHT_CRIMSON, accent_color=CRIMSON, title_size=12)
-    add_bullets(
-        slide,
-        9.08,
-        1.52,
-        3.64,
-        2.35,
-        [
-            ("Quorum Guard:", "Cannot leave DraftOffline if solidarity group members < minimum quorum."),
-            ("Maker-Checker Guard:", "maker_id != checker_id enforced at state transition; same-user returns HTTP 403."),
-            ("Idempotent Sync:", "Duplicate SyncEvent transitions are safely no-oped."),
-        ],
-        font_size=10.5,
-    )
-
-    add_card(slide, 8.90, 4.12, 3.98, 2.76, title="Behavioral Suite Alignment (D7)", title_color=NAVY, accent_color=EMERALD, title_size=12)
-    add_bullets(
-        slide,
-        9.08,
-        4.52,
-        3.64,
-        2.25,
-        [
-            ("SD-01 (Sequence):", "Proves 10x offline event replay yields 1 loan record."),
-            ("AD-01 (Activity):", "Models parallel repayment matching & discrepancy flagging."),
-            ("100% Traceability:", "Every state maps to tbl_loans.status and OpenAPI endpoints."),
-        ],
-        font_size=10.5,
-    )
-
-    add_footer(slide, 8, "Phase 2: Behavioral UML Suite (D7)")
-
-    add_notes(
-        slide,
-        """[6:45 - 7:30 | Speaker: M3 — UML & Behavioral Modeler]
-Slide 8 zooms into our Loan Lifecycle State-Machine, SM-01, which works alongside our Sequence and Activity diagrams.
-A loan originates in DraftOffline with the Field Officer's Ed25519 Maker signature and cannot advance unless solidarity group quorum is met. Once synced and scored, low-risk loans below policy threshold transition to AutoApproved, while grey-zone or high-value loans enter PendingChecker.
-Transitioning to Disbursed is strictly guarded by maker_id != checker_id—any same-user approval attempt is rejected with HTTP 403.
-I'll now hand over to M4 to show how these domain invariants are persisted in our 3NF/BCNF database.""",
-    )
-
-
-def build_slide_09(prs):
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    add_header(
-        slide,
-        "Core 3NF/BCNF ERD Zoom-In: Guarantees, Collateral & Schedules",
-        "Ch. 7 (D8): 12-table normalized schema eliminating media bloat and update anomalies",
-        "M4",
-        "1:30",
-    )
-
-    add_diagram_box(
-        slide,
-        0.45,
-        1.12,
-        8.25,
-        5.76,
-        ["diagrams/rendered/zoom_erd_guarantees.png", "diagrams/rendered/fig6_erd_3nf.png"],
-        "Figure 6 (Zoom-In): 3NF/BCNF Core Entities — Group Guarantees, Collateral & Amortization",
-        "3NF/BCNF ERD Zoom-In (12 Tables Total)",
-        [
-            ("Borrower & Group:", "tbl_borrowers <-> tbl_group_guarantees (joint-and-several liability & quorum)."),
-            ("Collateral Media:", "tbl_collateral_assets stores object URI + sha256_hash (WebP stays in object store)."),
-            ("Scoring & Schedules:", "tbl_credit_scores pins strategy_version_id; tbl_amortization_schedules links to tbl_disbursements."),
-            ("Audit & Recon:", "tbl_repayments, tbl_recon_batches, and hash-chained tbl_audit_logs."),
-        ],
-    )
-
-    add_card(slide, 8.90, 1.12, 3.98, 3.05, title="3NF / BCNF Verification Proof", title_color=NAVY, accent_color=NAVY, title_size=12)
-    add_bullets(
-        slide,
-        9.08,
-        1.52,
-        3.64,
-        2.55,
-        [
-            ("1NF (Atomic):", "No repeating group arrays; tbl_group_guarantees resolves M:N borrower-group links."),
-            ("2NF (Full Key):", "Every non-key attribute in tbl_amortization_schedules depends on full composite/surrogate PK."),
-            ("3NF/BCNF:", "Scoring rule metadata isolated in tbl_loan_strategies—zero transitive dependencies."),
-        ],
-        font_size=10.5,
-    )
-
-    add_card(slide, 8.90, 4.32, 3.98, 2.56, title="Media & Audit Integrity", title_color=EMERALD, fill_color=LIGHT_EMERALD, accent_color=EMERALD, title_size=12)
-    add_bullets(
-        slide,
-        9.08,
-        4.72,
-        3.64,
-        2.05,
-        [
-            ("Zero DB Bloat:", "WebP photos (<=500 KB) live in object storage; DB stores only URI + SHA-256."),
-            ("Hash-Chained Ledger:", "tbl_audit_logs links prev_hash -> row_hash for Central Bank tamper detection."),
-        ],
-        font_size=10.5,
-    )
-
-    add_footer(slide, 9, "Phase 2: 3NF/BCNF Database Design (D8)")
-
-    add_notes(
-        slide,
-        """[7:30 - 9:00 | Speaker: M4 — Data & API Integration Engineer]
-Thank you, M3. Slide 9 zooms into the core of our 12-table 3NF/BCNF Entity-Relationship Diagram.
-We separated solidarity group attestations into tbl_group_guarantees to enforce joint-and-several liability and quorum without repeating columns. Scoring rule definitions live in tbl_loan_strategies and are pinned by version ID inside tbl_credit_scores, eliminating transitive dependencies and guaranteeing 100% score reproducibility.
-To prevent relational database bloat from rural collateral photos, we compress images to WebP on the edge, store them in immutable object storage, and persist only the object URI and SHA-256 integrity hash in tbl_collateral_assets. Finally, tbl_amortization_schedules, tbl_repayments, tbl_recon_batches, and hash-chained tbl_audit_logs close the financial loop.
-I'll now hand over to M5 for system architecture, design patterns, security, and cloud topology.""",
-    )
-
-
-def build_slide_10(prs):
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    add_header(
-        slide,
-        "Edge-Sync System Architecture & Trade-Off Decisions",
-        "Ch. 9 (D9): Offline-first mobile edge paired with idempotent REST sync & modular backend",
-        "M5",
-        "1:00",
-    )
-
-    # Top: 3-Tier Edge-to-Core Flow Boxes
-    tiers = [
-        (0.45, "1. Field Edge (Offline-First)", SLATE, [
-            "SQLite/SQLCipher encrypted store",
-            "Append-only Outbox Event Log",
-            "HTML5 Canvas WebP (<=500 KB)",
-            "Edge Strategy DTI Pre-Qual",
-            "Ed25519 Device Maker Signature",
-        ]),
-        (4.70, "2. Idempotent Sync Gateway", TERRACOTTA, [
-            "REST /api/v1/mfi/sync/events",
-            "UUID Idempotency-Key deduplication",
-            "SHA-256 payload & photo verify",
-            "Conflict queue for stale versions",
-            "TLS 1.3 mutual/token auth",
-        ]),
-        (8.95, "3. Modular MFI Core Services", NAVY, [
-            "Underwriting & Strategy Engine",
-            "Maker-Checker SoD Enforcer",
-            "Dynamic Amortization Calculator",
-            "Auto-Reconciliation Batch Engine",
-            "Hash-Chained Central Bank Audit",
-        ]),
-    ]
-    for x, title, color, bullets in tiers:
-        add_card(slide, x, 1.12, 3.93, 2.75, title=title, title_color=color, fill_color=WHITE, accent_color=color, title_size=12.5)
-        add_bullets(slide, x + 0.18, 1.54, 3.60, 2.22, bullets, font_size=10.5, space_after=4)
-
-    # Bottom: Architecture Trade-Off Matrix
-    add_card(slide, 0.45, 4.05, 12.43, 2.83, title="Key Architectural Trade-Offs (Justified for Rural MFI)", title_color=NAVY, accent_color=EMERALD, title_size=12.5)
-    to_headers = ["Decision", "Chosen Option", "Rejected Alternative", "Rationale"]
-    to_rows = [
-        ["Offline Sync Model", "Append-only Event Log + UUID Idempotency", "Two-Way CRDT / Full DB Replication", "Simpler conflict semantics, 0 duplicate loans on flaky 3G retries"],
-        ["Media Storage", "Edge WebP + Object Store + DB SHA-256 URI", "Base64 BLOBs inside PostgreSQL", "Keeps sync payload <= 500 KB and preserves 3NF/BCNF performance"],
-        ["Backend Style", "Modular Monolith (Clean Domain Seams)", "Premature Microservices Mesh", "Fits 8-week delivery, ACID transactions across loans/schedules/audit"],
-    ]
-    add_table(slide, 0.62, 4.48, 12.10, 2.22, to_headers, to_rows, col_widths=[2.00, 3.15, 2.65, 4.30], header_bg=NAVY, font_size=10)
-
-    add_footer(slide, 10, "Phase 3: System Architecture & Trade-Offs (D9)")
-
-    add_notes(
-        slide,
-        """[9:00 - 10:00 | Speaker: M5 — Solutions, Security & Cloud Architect]
-Thank you, M4. Slide 10 outlines our three-tier Edge-Sync Architecture.
-On the left, the Field Officer's device operates fully offline using an encrypted SQLCipher store and an append-only event outbox, signing actions with an Ed25519 key. When 3G returns, the Sync Gateway validates UUID idempotency keys and SHA-256 media hashes before handing events to our modular MFI core services.
-We made three deliberate trade-offs: append-only idempotent events over complex CRDTs to guarantee zero duplicate loans; WebP object storage over database BLOBs; and a modular monolith over microservices so loan approval, schedule generation, and audit logging share ACID transactions.
-Next, let's examine our GoF design patterns and OpenAPI contracts.""",
-    )
-
-
-def build_slide_11(prs):
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    add_header(
-        slide,
-        "GoF Design Patterns & REST/OpenAPI 3.0 Contracts",
-        "Ch. 10–11 (D10–D11): Maintainable extensibility & contract-first sync/ledger APIs",
-        "M5",
-        "1:00",
-    )
-
-    # Left: 4 GoF Patterns
-    add_card(slide, 0.45, 1.12, 6.05, 5.76, title="4 Core GoF Design Patterns (D10)", title_color=NAVY, accent_color=TERRACOTTA, title_size=13)
-    patterns = [
-        ("Strategy Pattern (ScoringStrategy):", "Encapsulates StandardDTI, GroupGuaranteeDTI, and SeasonalCashFlowDTI; hot-swappable via PUT /strategies/active."),
-        ("Observer Pattern (Audit & Alerts):", "Decouples LoanApproved and RepaymentMatched domain events from hash-chained audit logging and notifications."),
-        ("Factory Pattern (AmortizationFactory):", "Instantiates flat, declining-balance, or seasonal repayment schedules from disbursed loan terms."),
-        ("Command / Outbox Pattern (OfflineSync):", "Serializes offline mutations as immutable SyncEvent commands with Idempotency-Key for safe replay."),
-    ]
-    add_bullets(slide, 0.65, 1.60, 5.68, 5.10, patterns, font_size=11, space_after=10)
-
-    # Right: OpenAPI 3.0 Endpoints Table
-    add_card(slide, 6.70, 1.12, 6.18, 5.76, title="OpenAPI 3.0 Contract Surface (/api/v1/mfi/*)", title_color=SLATE, accent_color=SLATE, title_size=13)
-    api_headers = ["Method & Endpoint", "Purpose & Contract Guard"]
-    api_rows = [
-        ["POST /sync/events", "Idempotent batch sync (Idempotency-Key + SHA-256)"],
-        ["PUT /strategies/active", "Hot-swap DTI Strategy & pin version ID"],
-        ["POST /underwriting/score", "Authoritative DTI score using active Strategy"],
-        ["POST /underwriting/approve", "Checker co-sign; HTTP 403 if maker_id == checker_id"],
-        ["POST /loans/{id}/disburse", "Release funds + generate dynamic amortization"],
-        ["POST /repayments/capture", "Capture repayment & run auto-reconciliation batch"],
-        ["GET /audit/export", "Export hash-chained ledger + verify chain integrity"],
-    ]
-    add_table(slide, 6.88, 1.60, 5.82, 4.10, api_headers, api_rows, col_widths=[2.45, 3.37], header_bg=SLATE, font_size=9.8)
-
-    add_card(slide, 6.88, 5.82, 5.82, 0.90, title="Required Security Headers", title_color=EMERALD, fill_color=LIGHT_EMERALD, accent_color=EMERALD, title_size=10.5)
-    add_textbox(slide, 7.05, 6.18, 5.50, 0.45, "X-User-Role  |  X-User-Id  |  Idempotency-Key  |  X-Device-Signature", font_size=10.5, bold=True, color=INK)
-
-    add_footer(slide, 11, "Phase 3: Design Patterns & OpenAPI Contracts (D10–D11)")
-
-    add_notes(
-        slide,
-        """[10:00 - 11:00 | Speaker: M5 — Solutions, Security & Cloud Architect]
-Slide 11 connects our GoF design patterns directly to our OpenAPI 3.0 contracts.
-We apply four patterns: Strategy for hot-swappable DTI scoring models, Observer to trigger hash-chained audit entries on every state change, Factory to build flat, declining, or seasonal amortization schedules, and Command-Outbox to serialize offline mutations safely.
-On the right, our seven core REST endpoints under /api/v1/mfi enforce strict contract headers—X-User-Role, X-User-Id, Idempotency-Key, and X-Device-Signature—ensuring every API call is both idempotent and attributable.
-Next, let's review our STRIDE security controls and Multi-AZ cloud deployment.""",
-    )
-
-
-def build_slide_12(prs):
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    add_header(
-        slide,
-        "STRIDE Security, Deferred SoD & Multi-AZ Cloud Topology",
-        "Ch. 12–13 (D12–D13): Defense-in-depth from SQLCipher edge to immutable audit storage",
-        "M5",
-        "1:00",
-    )
-
-    # Left: STRIDE & RBAC/SoD Summary
-    add_card(slide, 0.45, 1.12, 5.35, 5.76, title="STRIDE Mitigations & RBAC SoD Matrix (D12)", title_color=CRIMSON, accent_color=CRIMSON, title_size=12.5)
-    stride_headers = ["Threat", "MFI Attack Vector", "Control Implemented"]
-    stride_rows = [
-        ["Spoofing", "Stolen field tablet", "Ed25519 device key + RBAC"],
-        ["Tampering", "Altered offline photo/log", "SHA-256 hash + hash-chained DB"],
-        ["Repudiation", "Denied approval/receipt", "Non-repudiable Maker+Checker sigs"],
-        ["Info Disclosure", "Lost device / 3G sniff", "SQLCipher AES-256 + TLS 1.3"],
-        ["DoS / Replay", "Flaky 3G sync storm", "UUID Idempotency-Key + rate limit"],
-        ["Elev. Privilege", "Same-user self-approval", "DB/API SoD: maker_id != checker_id"],
-    ]
-    add_table(slide, 0.62, 1.56, 5.02, 3.65, stride_headers, stride_rows, col_widths=[1.25, 1.65, 2.12], header_bg=CRIMSON, font_size=9.5)
-
-    add_card(slide, 0.62, 5.35, 5.02, 1.38, title="Central Bank Audit Guarantee", title_color=NAVY, fill_color=LIGHT_NAVY, accent_color=NAVY, title_size=11)
-    add_textbox(
-        slide,
-        0.78,
-        5.72,
-        4.70,
-        0.92,
-        "Every ledger mutation computes row_hash = SHA256(prev_hash || payload). Any row alteration breaks the chain and is flagged immediately.",
-        font_size=10,
-        color=INK,
-    )
-
-    # Right: Cloud Architecture Diagram
-    add_diagram_box(
-        slide,
-        6.00,
-        1.12,
-        6.88,
-        5.76,
-        ["diagrams/rendered/fig7_cloud_architecture.png"],
-        "Figure 7: Multi-AZ Cloud Deployment Topology (D13)",
-        "Multi-AZ Cloud Topology (Active-Active API + Standby DB)",
-        [
-            ("Edge & WAF:", "TLS 1.3 termination, rate limiting, and API Gateway."),
-            ("App Tier (AZ-1 & AZ-2):", "Stateless containerized FastAPI/Uvicorn workers behind ALB."),
-            ("Data Tier:", "Managed PostgreSQL Primary (AZ-1) + Sync Standby (AZ-2) + WORM Object Store for WebP & Audit Exports."),
-        ],
-    )
-
-    add_footer(slide, 12, "Phase 3: Security & Cloud Deployment (D12–D13)")
-
-    add_notes(
-        slide,
-        """[11:00 - 12:00 | Speaker: M5 — Solutions, Security & Cloud Architect]
-Slide 12 summarizes our STRIDE threat model and Multi-AZ Cloud Topology.
-To counter spoofing, tampering, and privilege escalation, field devices use SQLCipher AES-256 encryption and Ed25519 Maker signatures, while the server enforces maker_id != checker_id and chains every financial event into an immutable SHA-256 audit log.
-Our Multi-AZ deployment places stateless API containers behind a TLS 1.3 WAF and load balancer across two availability zones, backed by a synchronous-standby PostgreSQL cluster and immutable object storage for WebP collateral and Central Bank audit exports.
-I'll now hand over to M6 for our live 3-Act Hybrid Demo and Living RTM verification.""",
-    )
-
-
-def build_slide_13(prs):
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    add_header(
-        slide,
-        "Live Hybrid Demo (\"MFI Loan in 3 Acts\") & 100% Living RTM",
-        "Phase 4 (D14–D15): End-to-end verification across TC-01..TC-10 & rtm/living_rtm.csv",
-        "M6",
-        "2:00",
-    )
-
-    # Top: 3 Acts Storyboard
-    acts = [
-        (0.45, "Act 1: Offline Field Edge (0:40)", TERRACOTTA, [
-            "Toggle Offline Mode; capture KYC & Group Quorum (4/3).",
-            "Compress collateral photo to WebP <=500 KB + SHA-256.",
-            "Sync Queue & Replay 10x -> 0 duplicates (TC-01, TC-02).",
-        ]),
-        (4.70, "Act 2: Strategy & SoD (0:40)", SLATE, [
-            "Hot-swap ScoringStrategy (GroupGuaranteeDTI) (TC-03).",
-            "Same-user Maker+Checker -> HTTP 403 SoD block (TC-04).",
-            "Checker co-signs -> Disburse & Dynamic Schedule (TC-05).",
-        ]),
-        (8.95, "Act 3: Auto-Recon & Audit (0:40)", EMERALD, [
-            "Capture offline repayment & run Auto-Recon (TC-06).",
-            "Verify SHA-256 hash chain across tbl_audit_logs (TC-07).",
-            "Simulate Tamper Attack -> instant chain break alert (TC-08..10).",
-        ]),
-    ]
-    for x, title, color, bullets in acts:
-        add_card(slide, x, 1.12, 3.93, 2.35, title=title, title_color=color, fill_color=WHITE, accent_color=color, title_size=12)
-        add_bullets(slide, x + 0.18, 1.54, 3.60, 1.85, bullets, font_size=10.2, space_after=4)
-
-    # Bottom: TC-01..TC-10 & RTM Coverage Table
-    add_card(slide, 0.45, 3.62, 12.43, 3.26, title="Living RTM & Automated Test Coverage (TC-01 .. TC-10 = 100% Verified)", title_color=NAVY, accent_color=NAVY, title_size=12)
-    tc_headers = ["Test ID", "SRS / Control", "Verified Behavior (Pytest + Live Prototype)", "Status"]
-    tc_rows = [
-        ["TC-01 / TC-02", "FR-01, FR-02 / CTRL-01..02", "10x idempotent sync replay -> 0 duplicates; group quorum < min -> HTTP 422", "PASS (Act 1)"],
-        ["TC-03 / TC-04", "FR-03, FR-04 / CTRL-03..04", "Hot-swap Strategy DTI without deploy; same-user Maker+Checker -> HTTP 403", "PASS (Act 2)"],
-        ["TC-05 / TC-06", "FR-05, FR-06 / CTRL-05..06", "Dynamic flat/declining/seasonal schedule; offline repayment auto-reconciles", "PASS (Act 2–3)"],
-        ["TC-07 / TC-08", "NFR-01 / CTRL-07", "SHA-256 hash chain intact; simulated DB tamper detected immediately", "PASS (Act 3)"],
-        ["TC-09 / TC-10", "NFR-03, NFR-04 / CTRL-01", "WebP payload <= 500 KB check; 100% bidirectional RTM closure in living_rtm.csv", "PASS (Gate 4)"],
-    ]
-    add_table(slide, 0.62, 4.06, 12.10, 2.65, tc_headers, tc_rows, col_widths=[1.45, 2.35, 6.90, 1.40], header_bg=NAVY, font_size=9.8)
-
-    add_footer(slide, 13, "Phase 4: Live Hybrid Demo & RTM Verification (D14–D15)")
-
-    add_notes(
-        slide,
-        """[12:00 - 14:00 | Speaker: M6 — UX, Prototype & QA/RTM Lead]
-Thank you, M5. I will now run our live Hybrid Demo—"MFI Loan in 3 Acts"—running on our FastAPI backend and Offline-First web client.
-In Act 1, we switch to Offline Mode, capture borrower KYC, verify solidarity group quorum, compress a collateral photo to WebP under 500 kilobytes with a live SHA-256 hash, and hit "Replay Same Sync 10x"—proving zero duplicate bookings.
-In Act 2, we hot-swap the ScoringStrategy, demonstrate a live HTTP 403 Segregation of Duties block when the Maker tries to self-approve, then switch to Checker to disburse and generate a dynamic amortization schedule.
-In Act 3, we capture an offline repayment, run automated reconciliation, and trigger a simulated tamper attack on tbl_audit_logs—proving our SHA-256 hash chain catches it instantly. All ten test cases, TC-01 through TC-10, trace 100% in rtm/living_rtm.csv.""",
-    )
-
-
-def build_slide_14(prs):
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    set_slide_bg(slide, NAVY)
-    add_rect(slide, 0, 0, 13.333, 0.10, TERRACOTTA)
-
-    add_pill(slide, 0.60, 0.35, 2.70, 0.34, "DEFENSE SUMMARY  |  14:30 TOTAL", SLATE, WHITE, font_size=10.5)
-    add_pill(slide, 10.65, 0.35, 1.15, 0.36, "M6", TERRACOTTA, WHITE, font_size=11.5)
-    add_pill(slide, 11.90, 0.35, 1.00, 0.36, "0:30", EMERALD, WHITE, font_size=11.5)
-
-    add_textbox(slide, 0.60, 0.90, 12.1, 0.65, "Key Impact Takeaways & Q&A Handoff", font_size=30, bold=True, color=WHITE)
-    add_textbox(slide, 0.60, 1.55, 12.1, 0.40, "Delivering resilient rural microfinance without sacrificing Central Bank compliance", font_size=14, color=RGBColor(0xCB, 0xD5, 0xE1))
-
-    impacts = [
-        ("80% Faster Approval", "10-day paper delay -> <48h digital SLA via offline SQLCipher edge capture & idempotent sync.", EMERALD),
-        ("100% Scoring Consistency", "Version-pinned Strategy/Rules DTI eliminates branch drift & guarantees audit reproducibility.", TERRACOTTA),
-        ("Zero Reconciliation Blind Spots", "Automated repayment matching replaces manual Friday branch reconciliation.", SLATE),
-        ("Cryptographic Compliance", "Deferred Ed25519 Maker-Checker SoD + SHA-256 hash-chained audit_logs.", CRIMSON),
-    ]
-    for idx, (title, desc, color) in enumerate(impacts):
-        col = idx % 2
-        row = idx // 2
-        x = 0.60 + col * 6.18
-        y = 2.15 + row * 1.65
-        add_card(slide, x, y, 5.95, 1.45, title=title, title_color=color, fill_color=STONE, border_color=BORDER, accent_color=color, title_size=14)
-        add_textbox(slide, x + 0.20, y + 0.52, 5.55, 0.80, desc, font_size=11.5, color=INK)
-
-    add_card(slide, 0.60, 5.60, 12.13, 1.15, title="Ready for 5-Minute Panel Q&A (Backup Slides 15–19 Available)", title_color=NAVY, fill_color=LIGHT_AMBER, accent_color=TERRACOTTA, title_size=13)
-    add_textbox(
-        slide,
-        0.80,
-        6.02,
-        11.75,
-        0.60,
-        "Topics covered in Backup Deck: [S15] Idempotent Sync  •  [S16] Strategy Versioning  •  [S17] Deferred Offline SoD  •  [S18] WebP vs 3NF  •  [S19] 8-Week Gate Governance",
-        font_size=11,
-        bold=True,
-        color=INK,
-    )
-
-    add_textbox(slide, 0.60, 7.05, 12.1, 0.30, "Thank You  |  14:30 Elapsed  |  Slide 14 / 19", font_size=10, color=RGBColor(0xCB, 0xD5, 0xE1), align=PP_ALIGN.RIGHT)
-
-    add_notes(
-        slide,
-        """[14:00 - 14:30 | Speaker: M6 — UX, Prototype & QA/RTM Lead]
-To summarize: our Topic Card 06 MFI architecture cuts rural loan approval turnaround by 80%—from 10 days to under 48 hours—eliminates branch DTI scoring drift through version-pinned Strategy rules, automates field repayment reconciliation, and enforces cryptographic Maker-Checker Segregation of Duties with a tamper-evident SHA-256 audit chain.
-All 16 deliverables are complete and 100% traced in our Living RTM. We are right at 14 minutes and 30 seconds, and our team is ready for your questions.""",
-    )
-
-
-def build_backup_slide(prs, slide_num, q_badge, title, subtitle, question_text, left_title, left_bullets, right_title, right_bullets, notes_text):
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    add_header(slide, title, subtitle, "BACKUP", q_badge, is_backup=True)
-
-    # Question banner
-    add_card(slide, 0.45, 1.12, 12.43, 0.92, title=f"Panel Question: {question_text}", title_color=NAVY, fill_color=LIGHT_AMBER, accent_color=TERRACOTTA, title_size=12.5)
-
-    # Two-column defense answer
-    add_card(slide, 0.45, 2.20, 6.08, 4.68, title=left_title, title_color=NAVY, fill_color=WHITE, accent_color=SLATE, title_size=13)
-    add_bullets(slide, 0.65, 2.68, 5.70, 4.05, left_bullets, font_size=11.5, space_after=8)
-
-    add_card(slide, 6.80, 2.20, 6.08, 4.68, title=right_title, title_color=EMERALD, fill_color=WHITE, accent_color=EMERALD, title_size=13)
-    add_bullets(slide, 7.00, 2.68, 5.70, 4.05, right_bullets, font_size=11.5, space_after=8)
-
-    add_footer(slide, slide_num, f"Q&A Backup Defense ({q_badge})")
-    add_notes(slide, notes_text)
-
-
-def build_all_backup_slides(prs):
-    build_backup_slide(
-        prs,
-        15,
-        "Q&A 1",
-        "Backup Q1: Idempotent Sync on Flaky Rural 3G",
-        "Defending FR-01 & NFR-03 (0 duplicate loans across 100x retry replay)",
-        "\"How do you prevent duplicate loans when a field officer syncs twice on flaky rural 3G?\"",
-        "Mechanism: Append-Only Outbox + UUID Keys",
-        [
-            ("Client UUID Idempotency-Key:", "Generated once at offline form creation and persisted in local SQLite/SQLCipher."),
-            ("Append-Only Event Log:", "Mutations are immutable SyncEvent records, never mutable REST overwrites."),
-            ("SHA-256 Payload Hash:", "Server verifies payload integrity and detects conflicting edits on the same key."),
-        ],
-        "Verification & Conflict Handling",
-        [
-            ("Server Deduplication:", "UNIQUE constraint on idempotency_key returns HTTP 200 cached result on retries."),
-            ("TC-01 Proof:", "Live demo 'Replay Same Sync 10x' & pytest 100x replay test yield 0 duplicate loans."),
-            ("Conflict Queue:", "True semantic conflicts route to Branch Underwriter queue (MTTR <= 15 min)."),
-        ],
-        "[Backup Q1 | Lead: M4 / M5]\nEvery offline action is written to an append-only event log with a client-generated UUID idempotency key and SHA-256 payload hash. Replaying the same sync batch 10 or 100 times returns the original result and produces exactly one loan record.",
-    )
-
-    build_backup_slide(
-        prs,
-        16,
-        "Q&A 2",
-        "Backup Q2: Strategy Pattern & Rule Versioning",
-        "Defending FR-03 & CTRL-03 (100% score reproducibility for Central Bank audits)",
-        "\"Why use the Strategy Pattern for credit scoring instead of hardcoding DTI rules?\"",
-        "Architecture: ScoringStrategy Interface",
-        [
-            ("Decoupled Algorithms:", "StandardDTI, GroupGuaranteeDTI, and SeasonalCashFlowDTI implement one interface."),
-            ("Zero Redeployment:", "Risk & Credit Committee hot-swaps active strategy via PUT /api/v1/mfi/strategies/active."),
-            ("Edge Cache Sync:", "Mobile clients pull latest active ruleset version on every sync handshake."),
-        ],
-        "Regulatory Auditability",
-        [
-            ("Rule Version Pinning:", "tbl_credit_scores stores exact strategy_version_id alongside the DTI score."),
-            ("Historical Replay:", "Central Bank auditors can verify why any historical loan passed or failed."),
-            ("TC-03 Proof:", "Live demo swaps Strategy live and immediately changes underwriting DTI output."),
-        ],
-        "[Backup Q2 | Lead: M3 / M5]\nBranches previously scored DTI inconsistently. The Strategy/Rules pattern lets the Risk & Credit Committee swap or version scoring models centrally without redeploying the mobile app, while pinning the exact rule version ID on every loan for Central Bank audits.",
-    )
-
-    build_backup_slide(
-        prs,
-        17,
-        "Q&A 3",
-        "Backup Q3: Deferred Cryptographic Maker-Checker SoD",
-        "Defending FR-04 & NFR-05 (0 SoD bypasses even with offline origination)",
-        "\"How can Maker-Checker Segregation of Duties work if the Field Officer is offline?\"",
-        "Offline Maker -> Online Checker",
-        [
-            ("Offline Maker Sign:", "Field Officer signs origination locally using their Ed25519 device key."),
-            ("Non-Repudiation:", "X-Device-Signature binds borrower KYC, collateral hash, and officer ID."),
-            ("Mandatory Online Gate:", "Loan enters PendingChecker; no offline client can self-transition to Disbursed."),
-        ],
-        "Enforcement & Verification",
-        [
-            ("Dual-Layer Guard:", "Both FastAPI dependency and DB constraint enforce maker_id != checker_id."),
-            ("Fail-Closed HTTP 403:", "Attempting Checker approval as the same Maker returns HTTP 403 Forbidden."),
-            ("TC-04 Proof:", "Demonstrated live in Act 2 and covered by negative security tests."),
-        ],
-        "[Backup Q3 | Lead: M5]\nWe use deferred cryptographic SoD: the Field Officer signs locally with their Ed25519 device key as Maker, and a separate Branch Underwriter or Risk Committee member co-signs online as Checker (maker_id != checker_id) before disbursement.",
-    )
-
-    build_backup_slide(
-        prs,
-        18,
-        "Q&A 4",
-        "Backup Q4: WebP Collateral Media vs. 3NF Integrity",
-        "Defending NFR-04 & D8 (<= 500 KB payload while preserving 3NF/BCNF)",
-        "\"How do you store collateral photos without bloating the 3NF relational database?\"",
-        "Edge Compression & Object Storage",
-        [
-            ("HTML5 Canvas WebP:", "Client compresses geotagged collateral photos to WebP <= 500 KB before queuing."),
-            ("Immutable Object Store:", "Binary media uploads to WORM-enabled object storage, never PostgreSQL."),
-            ("3G Bandwidth Savings:", "80–90% smaller payloads compared to raw JPEG mobile camera uploads."),
-        ],
-        "3NF Relational Reference",
-        [
-            ("Metadata-Only Table:", "tbl_collateral_assets stores object_uri, mime_type, size_bytes, and sha256_hash."),
-            ("Tamper Detection:", "Sync gateway verifies uploaded WebP bytes match the offline-computed SHA-256."),
-            ("BCNF Clean:", "Zero large binary BLOBs in transactional tables; fast backups and queries."),
-        ],
-        "[Backup Q4 | Lead: M4]\nPhotos are compressed to WebP under 500 kilobytes on the edge and uploaded to immutable object storage; the 3NF tbl_collateral_assets table stores only the object URI, metadata, and SHA-256 integrity hash.",
-    )
-
-    build_backup_slide(
-        prs,
-        19,
-        "Q&A 5",
-        "Backup Q5: 8-Week Hybrid RUP + Agile Gate Governance",
-        "Defending SDLC Methodology & 100% Living RTM Closure",
-        "\"How did a 6-person team stay aligned over a compressed 8-week schedule?\"",
-        "4 RUP Phase Gates + 8 Weekly Sprints",
-        [
-            ("Structured Gates:", "Inception (Wk 2), Elaboration (Wk 4), Construction (Wk 6), Transition (Wk 8)."),
-            ("10-Min Weekly Protocol:", "Fixed 3-3-3-1 agenda: 3m RTM delta, 3m live artifact, 3m blockers, 1m DoR."),
-            ("Scope Freeze:", "Strict MoSCoW prioritization with Must-Have freeze after Week 6."),
-        ],
-        "Living RTM Single Source of Truth",
-        [
-            ("Bidirectional Trace:", "SRS -> BPMN -> UML -> 3NF Table -> OpenAPI -> Security Control -> Test Case."),
-            ("24-Hour Rule:", "Any SRS change updates rtm/living_rtm.csv within 24h; unlinked PRs blocked."),
-            ("Automated Check:", "rtm/verify_rtm.py confirms 100% closure across FR-01..FR-07 & NFR-01..NFR-06."),
-        ],
-        "[Backup Q5 | Lead: M6]\nWe paired 4 RUP phase gates with 1-week Agile sprints and a mandatory 10-minute weekly gate review anchored by rtm/living_rtm.csv, ensuring every SRS requirement traced cleanly through BPMN, UML, ERD, and the live demo.",
-    )
-
-
-def main():
+    sx = 0.88
+    for label, target_num in sections:
+        is_active = label == active_sec
+        fc = TEAL_BRIGHT if (is_active and dark) else (NAVY if is_active else pill_idle)
+        tc = DARK_BG if (is_active and dark) else (WHITE if is_active else pill_ink)
+        btn = add_pill(slide, sx, 7.10, 1.05, 0.29, label, fc, tc, fs=9.2, border_c=None if is_active else dock_bd)
+        wire_hlink_slide(slide, btn, all_slides[target_num - 1])
+        sx += 1.13
+
+    # Slide counter
+    add_txt(slide, 8.20, 7.12, 2.30, 0.24, f"Slide {slide_idx} / {TOTAL_SLIDES}  |  Card 06 MFI", fs=9.0,
+            color=MUTED_LIGHT if dark else MUTED, align=PP_ALIGN.CENTER)
+
+    # Prev / Next buttons
+    prev_btn = add_pill(slide, 10.75, 7.10, 1.05, 0.29, "◀ Prev", pill_idle, pill_ink, fs=9.5, border_c=dock_bd)
+    wire_hlink_action(prev_btn, "ppaction://hlinkshowjump?jump=previousslide")
+
+    next_c = TEAL_BRIGHT if dark else TERRACOTTA
+    next_tc = DARK_BG if dark else WHITE
+    next_btn = add_pill(slide, 11.92, 7.10, 1.12, 0.29, "Next ▶", next_c, next_tc, fs=9.5)
+    wire_hlink_action(next_btn, "ppaction://hlinkshowjump?jump=nextslide")
+
+
+# ---------------------------------------------------------------------------
+# Main Deck Builder
+# ---------------------------------------------------------------------------
+def build_deck():
     prs = Presentation()
     prs.slide_width = Inches(13.333)
     prs.slide_height = Inches(7.5)
+    blank = prs.slide_layouts[6]
 
-    build_slide_01(prs)
-    build_slide_02(prs)
-    build_slide_03(prs)
-    build_slide_04(prs)
-    build_slide_05(prs)
-    build_slide_06(prs)
-    build_slide_07(prs)
-    build_slide_08(prs)
-    build_slide_09(prs)
-    build_slide_10(prs)
-    build_slide_11(prs)
-    build_slide_12(prs)
-    build_slide_13(prs)
-    build_slide_14(prs)
-    build_all_backup_slides(prs)
+    slides_meta = []  # (slide, trans_kind, anim_shapes, active_sec, dark)
 
-    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    def new_slide(trans_kind="fade", active_sec="Problem", dark=False):
+        sl = prs.slides.add_slide(blank)
+        set_bg(sl, DARK_BG if dark else STONE)
+        anims = []
+        slides_meta.append((sl, trans_kind, anims, active_sec, dark))
+        return sl, anims
+
+    # === SLIDE 1: HERO COVER (0:30, M1) ===
+    s1, a1 = new_slide("fade", "Problem", dark=True)
+    set_bg(s1, HERO_BG)
+    add_rect(s1, 0, 0, 13.333, 0.10, TERRACOTTA)
+    add_pill(s1, 0.6, 0.45, 3.85, 0.34, "ADVANCED SAD  |  TOPIC CARD 06  |  DELIVERABLE 16", SLATE, WHITE, fs=9.5)
+    add_txt(s1, 0.6, 0.95, 11.8, 0.72, "Microfinance Loan System (MFI)", fs=36, bold=True, color=WHITE)
+    add_txt(s1, 0.6, 1.68, 11.8, 0.48, "Inclusive Finance, Offline-First Field Operations & Auditable Strategy Underwriting (Ch. 1–13)", fs=15.5, color=MUTED_LIGHT)
+
+    # KPI Teaser Strip
+    a1.append(add_kpi_card(s1, 0.6, 2.35, 3.8, 1.05, "10d → <24h", "Approval Cycle Time", "Eliminates manual branch paper re-entry", TEAL_BRIGHT, dark=True))
+    a1.append(add_kpi_card(s1, 4.75, 2.35, 3.8, 1.05, "18% → 0%", "Branch DTI Scoring Drift", "Versioned GoF Strategy/Rules engine", EMERALD, dark=True))
+    a1.append(add_kpi_card(s1, 8.9, 2.35, 3.8, 1.05, "10 / 10 PASS", "Verified Live Prototype", "14-day offline sync + SHA-256 audit chain", TERRACOTTA, dark=True))
+
+    # 6-Member Team Grid
+    roles = [
+        ("M1 · Lead Systems Analyst", "Ch. 1–3: Problem, Iceberg, SRS"),
+        ("M2 · Process Architect", "Ch. 4: As-Is & To-Be BPMN"),
+        ("M3 · UML & Behavioral Lead", "Ch. 5–6: Use Cases, Class, State"),
+        ("M4 · Data & API Engineer", "Ch. 7 & 11: 3NF ERD & OpenAPI"),
+        ("M5 · Security & Cloud Lead", "Ch. 9–13: GoF, STRIDE, Multi-AZ"),
+        ("M6 · UX, QA & RTM Lead", "Phase 4: Live App, Dark Mode, Deck"),
+    ]
+    for i, (r_title, r_sub) in enumerate(roles):
+        cx = 0.6 + (i % 3) * 4.15
+        cy = 3.68 + (i // 3) * 1.12
+        a1.append(add_card(s1, cx, cy, 3.85, 0.95, r_title, r_sub, accent=TEAL_BRIGHT, dark=True))
+
+    start_btn = add_pill(s1, 9.65, 6.15, 3.05, 0.52, "Start Presentation ▶", TERRACOTTA, WHITE, fs=13)
+    wire_hlink_action(start_btn, "ppaction://hlinkshowjump?jump=nextslide")
+    a1.append(start_btn)
+    set_notes(s1, "[0:00–0:30 | M1] Welcome to our Topic Card 06 Microfinance Loan System defense. I'm M1, Lead Systems Analyst, presenting alongside M2 through M6. Over the next 14:30 we'll trace how our offline-first architecture solves rural MFI bottlenecks from Chapters 1 through 13 and demonstrate our live Dark-Mode-enabled prototype.")
+
+    # === SLIDE 2: PAIN POINTS & ROOT CAUSE (1:00, M1) ===
+    s2, a2 = new_slide("push", "Problem")
+    add_header(s2, "Problem Context & Root-Cause Cascade", "Why paper field capture breaks rural microfinance turnaround and risk consistency", "M1", "1:00", "Ch. 1")
+    a2.append(add_kpi_card(s2, 0.5, 1.15, 3.9, 1.08, "10 Days", "Manual Re-Entry Delay", "Paper forms & collateral photos queue at branches", CRIMSON))
+    a2.append(add_kpi_card(s2, 4.7, 1.15, 3.9, 1.08, "~18% Drift", "Inconsistent DTI Scoring", "Branch spreadsheets diverge from Risk policy", TERRACOTTA))
+    a2.append(add_kpi_card(s2, 8.9, 1.15, 3.9, 1.08, "3–5 Days", "Weekly Manual Recon Lag", "Cash receipts reconciled manually each Friday", SLATE))
+    a2.append(add_card(s2, 0.5, 2.45, 6.0, 4.35, "Iceberg Model Analysis (Symptoms → Structures)", [
+        ("Events:", "10-day approval lag, misfiled collateral photos, Friday recon mismatches."),
+        ("Patterns:", "Month-end branch backlogs amplified by seasonal agricultural cycles."),
+        ("Structures:", "Zero offline digital capture; no centralized versioned DTI rules engine."),
+        ("Mental Models:", "Treating branch servers as the sole source of truth and field staff as couriers."),
+    ], accent=NAVY))
+    a2.append(add_card(s2, 6.8, 2.45, 6.0, 4.35, "5 Whys Root-Cause Chain", [
+        ("Why 1:", "10-day delay exists because officers capture applications on paper."),
+        ("Why 2:", "No offline digital tools exist because legacy systems assumed constant 3G."),
+        ("Why 3:", "Connectivity was assumed because field ops and IT budgets were siloed."),
+        ("Why 4:", "Silos persisted due to volume-only KPIs ignoring data-quality metrics."),
+        ("Why 5 (Root):", "Governance treated field staff as couriers rather than auditable digital edge nodes."),
+    ], accent=TERRACOTTA))
+    set_notes(s2, "[0:30–1:30 | M1] Three quantified failures define the As-Is MFI: a 10-day branch re-entry delay, ~18% DTI scoring variance across branches, and a 3-to-5-day weekly manual reconciliation lag. Our Iceberg and 5 Whys analysis traced this to treating field officers as paper couriers instead of cryptographically auditable edge nodes.")
+
+    # === SLIDE 3: RICH PICTURE & POWER-INTEREST MATRIX (1:00, M1) ===
+    s3, a3 = new_slide("fade", "Problem")
+    add_header(s3, "Rich Picture & Stakeholder Power-Interest Matrix", "Aligning all 6 Topic Card 06 stakeholders around inclusive finance & compliance", "M1", "1:00", "Ch. 2")
+    a3.append(add_card(s3, 0.5, 1.15, 5.4, 5.65, "Rich Picture Ecosystem (6 Card 06 Actors)", [
+        ("Rural Borrowers:", "Apply via offline tablet; join solidarity groups (quorum >= 3) for joint guarantee."),
+        ("Field Credit Officers:", "Capture KYC, WebP collateral (<=500 KB + SHA-256), and offline repayments."),
+        ("Branch Underwriters:", "Review grey-zone loans; enforce Maker-Checker Segregation of Duties."),
+        ("Risk & Credit Committee:", "Publish versioned Strategy/Rules DTI models; adjudicate escalations."),
+        ("Finance / Treasury:", "Disburse approved loans; monitor automated daily reconciliation batches."),
+        ("Central Bank Regulators:", "Audit immutable SHA-256 hash-chained ledgers & 7-year retention."),
+    ], accent=NAVY))
+    a3.append(add_card(s3, 6.2, 1.15, 3.2, 2.7, "HIGH POWER / HIGH INTEREST", [
+        ("Risk & Credit Committee:", "Manage closely — owns DTI strategy versions & gate sign-offs."),
+    ], accent=CRIMSON))
+    a3.append(add_card(s3, 9.6, 1.15, 3.2, 2.7, "HIGH POWER / MED INTEREST", [
+        ("Central Bank Regulators:", "Keep satisfied — 100% hash-chained audit trail & 7-yr retention."),
+    ], accent=TERRACOTTA))
+    a3.append(add_card(s3, 6.2, 4.10, 3.2, 2.7, "MED POWER / HIGH INTEREST", [
+        ("Field Officers, Underwriters, Treasury:", "Collaborate closely — offline UX, SoD & auto-recon."),
+    ], accent=EMERALD))
+    a3.append(add_card(s3, 9.6, 4.10, 3.2, 2.7, "LOW POWER / HIGH INTEREST", [
+        ("Rural Borrowers:", "Keep informed — transparent schedules & group consent receipts."),
+    ], accent=SLATE))
+    set_notes(s3, "[1:30–2:30 | M1] Every modeling choice maps to these 6 Card 06 stakeholders. Risk & Credit Committee sits in Manage Closely for DTI policy; Central Bank Regulators require tamper-evident auditability; and Field Officers drive our 14-day offline-first design.")
+
+    # === SLIDE 4: MOSCOW SRS & NFR TARGETS (1:00, M1) ===
+    s4, a4 = new_slide("fade", "Problem")
+    add_header(s4, "Prioritized IEEE SRS (MoSCoW & Measurable NFRs)", "Testable functional scope and hard operational SLAs for 14-day rural offline ops", "M1", "1:00", "Ch. 3")
+    a4.append(add_card(s4, 0.5, 1.15, 6.1, 5.65, "Functional Requirements (FR-01 to FR-08)", [
+        ("FR-01 [Must]:", "Offline KYC intake & encrypted local SQLCipher queue."),
+        ("FR-02 [Must]:", "WebP collateral photo compression (<=500 KB) + SHA-256 hash."),
+        ("FR-03 [Must]:", "Solidarity group guarantee linking & quorum >= 3 enforcement."),
+        ("FR-04 [Must]:", "Configurable Strategy/Rules DTI scoring (edge + authoritative sync)."),
+        ("FR-05 [Should]:", "Threshold routing + Maker-Checker SoD (`maker_id != checker_id`)."),
+        ("FR-06 [Must]:", "Dynamic amortization factory (flat, declining, seasonal)."),
+        ("FR-07 [Must]:", "Offline field repayment capture & automated branch reconciliation."),
+        ("FR-08 [Must]:", "SHA-256 hash-chained audit trail CSV/JSON regulatory export."),
+    ], accent=NAVY))
+    a4.append(add_card(s4, 6.85, 1.15, 5.95, 5.65, "Non-Functional Requirements (NFR-01 to NFR-06)", [
+        ("NFR-01 (Offline Window):", ">= 14 consecutive days full field operation without 3G/4G."),
+        ("NFR-02 (Idempotency):", ">= 99.99% sync reliability; 0 duplicates across 10x retries."),
+        ("NFR-03 (Encryption):", "SQLCipher AES-256 at rest; TLS 1.3 + Ed25519 device signing."),
+        ("NFR-04 (Audit Chain):", "Append-only `prev_hash` SHA-256 chain; 100% tamper detection."),
+        ("NFR-05 (Availability):", "MTBF >= 99.5% uptime; sync/fault MTTR <= 15 minutes."),
+        ("NFR-06 (Concurrency):", ">= 50 concurrent field officers with < 2s p95 response."),
+    ], accent=EMERALD))
+    set_notes(s4, "[2:30–3:30 | M1] Our IEEE SRS locks 8 MoSCoW functional requirements and 6 measurable NFRs, including 14-day offline endurance and 99.99% idempotent sync. Now M2 will show how our To-Be BPMN re-engineering eliminates the 10-day bottleneck.")
+
+    # === SLIDE 5: AS-IS BPMN BOTTLENECKS (1:15, M2) ===
+    s5, a5 = new_slide("push", "BPMN")
+    add_header(s5, "Process Re-Engineering: As-Is Bottlenecks", "Quantifying where paper handoffs, DTI variance, and Friday recon break down", "M2", "1:15", "Ch. 4")
+    p5 = add_rect(s5, 0.5, 1.12, 8.35, 5.68, WHITE, BORDER, 1.0, rounded=True)
+    add_picture_fit(s5, DIAG_DIR / "fig2a_as_is_bpmn.png", 0.56, 1.18, 8.23, 5.56)
+    a5.append(p5)
+    a5.append(add_card(s5, 9.05, 1.12, 3.8, 2.55, "Zoom-In: Critical Red Bottlenecks", [
+        ("Bottleneck 1:", "10-day manual paper transcription queue at branch."),
+        ("Bottleneck 2:", "~18% DTI variance from local spreadsheets."),
+        ("Bottleneck 3:", "3–5 day end-of-week manual cash reconciliation."),
+    ], accent=CRIMSON))
+    z5 = add_rect(s5, 9.05, 3.82, 3.8, 2.98, WHITE, CRIMSON, 1.2, rounded=True)
+    add_picture_fit(s5, DIAG_DIR / "zoom_bpmn_bottleneck.png", 9.10, 3.88, 3.70, 2.86)
+    a5.append(z5)
+    set_notes(s5, "[3:30–4:45 | M2] Looking at the As-Is BPMN, the three red boxes highlight where paper handoffs stall: 10-day branch data re-entry, 18% DTI variance, and Friday-only manual cash reconciliation. Let's look at the To-Be automation.")
+
+    # === SLIDE 6: TO-BE AUTOMATED BPMN (1:15, M2) ===
+    s6, a6 = new_slide("wipe", "BPMN")
+    add_header(s6, "Process Re-Engineering: To-Be Automated BPMN", "6 Card 06 swimlanes, green XOR/AND gateways, 10-day timer & 3x retry boundary", "M2", "1:15", "Ch. 4")
+    p6 = add_rect(s6, 0.5, 1.12, 8.7, 5.68, WHITE, BORDER, 1.0, rounded=True)
+    add_picture_fit(s6, DIAG_DIR / "fig2b_to_be_bpmn.png", 0.56, 1.18, 8.58, 5.56)
+    a6.append(p6)
+    a6.append(add_kpi_card(s6, 9.4, 1.12, 3.45, 1.25, "10d → <24h", "Origination Cycle", "Instant edge DTI + async sync", EMERALD))
+    a6.append(add_kpi_card(s6, 9.4, 2.55, 3.45, 1.25, "0% Drift", "Versioned DTI Rules", "XOR auto-approve vs. Committee", NAVY))
+    a6.append(add_kpi_card(s6, 9.4, 3.98, 3.45, 1.25, "Same-Day", "Auto-Reconciliation", "AND gateway closes matched batch", TERRACOTTA))
+    a6.append(add_card(s6, 9.4, 5.40, 3.45, 1.40, "Boundary Resilience", "10-Day Timer escalates stale outbox; 3x Error Boundary routes failed sync to retry queue.", accent=SLATE))
+    set_notes(s6, "[4:45–6:00 | M2] Our To-Be BPMN replaces manual transcription with SQLCipher edge capture, an XOR gateway after Strategy DTI scoring, an AND gateway for same-day reconciliation, and timer/error boundary events. Now M3 will walk through the UML domain and behavioral models.")
+
+    # === SLIDE 7: UML CLASS & STRATEGY PATTERN (1:00, M3) ===
+    s7, a7 = new_slide("push", "UML/ERD")
+    add_header(s7, "Structural Modeling: UML Class & Strategy Pattern", "Composition, aggregation, and pluggable ScoringStrategy across domain entities", "M3", "1:00", "Ch. 6")
+    p7 = add_rect(s7, 0.5, 1.12, 8.65, 5.68, WHITE, BORDER, 1.0, rounded=True)
+    add_picture_fit(s7, DIAG_DIR / "fig3_uml_class.png", 0.56, 1.18, 8.53, 5.56)
+    a7.append(p7)
+    a7.append(add_card(s7, 9.35, 1.12, 3.5, 2.75, "Structural Relationships", [
+        ("Composition (1..*):", "`AmortizationSchedule` & `ApprovalLog` lifecycle-bound to `Loan`."),
+        ("Aggregation (0..*):", "`CollateralAsset` & `GroupGuarantee` survive loan closure."),
+    ], accent=NAVY))
+    a7.append(add_card(s7, 9.35, 4.05, 3.5, 2.75, "GoF ScoringStrategy", [
+        ("Interface:", "`calculateDTI(borrower, group, collateral)`."),
+        ("3 Concrete Rules:", "`StandardDTI`, `GroupGuaranteeDTI`, `SeasonalCashFlowDTI`."),
+    ], accent=EMERALD))
+    set_notes(s7, "[6:00–7:00 | M3] In our UML Class Diagram, Loan composes AmortizationSchedule and ApprovalLog, while aggregating CollateralAsset and GroupGuarantee. The ScoringStrategy interface decouples DTI scoring into three hot-swappable strategies.")
+
+    # === SLIDE 8: STATE-MACHINE & SOD GUARD (1:00, M3) ===
+    s8, a8 = new_slide("wipe", "UML/ERD")
+    add_header(s8, "Behavioral Modeling: Loan State-Machine & SoD Guard", "Cryptographic state transitions from offline Draft through Active and Closed/Defaulted", "M3", "1:00", "Ch. 6")
+    p8 = add_rect(s8, 0.5, 1.12, 8.35, 5.68, WHITE, BORDER, 1.0, rounded=True)
+    add_picture_fit(s8, DIAG_DIR / "fig5_loan_statemachine.png", 0.56, 1.18, 8.23, 5.56)
+    a8.append(p8)
+    z8 = add_rect(s8, 9.05, 1.12, 3.8, 2.95, WHITE, CRIMSON, 1.2, rounded=True)
+    add_picture_fit(s8, DIAG_DIR / "zoom_sod_state.png", 9.10, 1.18, 3.70, 2.83)
+    a8.append(z8)
+    a8.append(add_card(s8, 9.05, 4.22, 3.8, 2.58, "State-Machine Invariants", [
+        ("Guard:", "`PendingApproval → Approved` requires `maker_id != checker_id`."),
+        ("Self-Loop:", "Every synced repayment auto-reconciles `Active` balances."),
+        ("Audit:", "Observer appends SHA-256 event on every transition."),
+    ], accent=NAVY))
+    set_notes(s8, "[7:00–8:00 | M3] Our Loan State-Machine enforces Segregation of Duties directly on the PendingApproval-to-Approved guard: same-user approvals fail with HTTP 403. Now M4 will show how our 3NF/BCNF database schema enforces these invariants.")
+
+    # === SLIDE 9: 3NF/BCNF ERD ZOOM-IN (1:00, M4) ===
+    s9, a9 = new_slide("wipe", "UML/ERD")
+    add_header(s9, "Data Engineering: 3NF/BCNF Core ERD (Zoom-In)", "12 normalized tables isolating group guarantees, collateral hashes, and schedules", "M4", "1:00", "Ch. 7")
+    p9 = add_rect(s9, 0.5, 1.12, 8.65, 5.68, WHITE, BORDER, 1.0, rounded=True)
+    add_picture_fit(s9, DIAG_DIR / "zoom_erd_guarantees.png", 0.56, 1.18, 8.53, 5.56)
+    a9.append(p9)
+    a9.append(add_card(s9, 9.35, 1.12, 3.5, 2.75, "Why 3NF / BCNF Matters", [
+        ("1NF–2NF:", "Borrowers, groups & loan terms separated; zero partial keys."),
+        ("3NF–BCNF:", "Scores pinned in `tbl_credit_scores`; WebP photos offloaded to S3."),
+    ], accent=SLATE))
+    a9.append(add_card(s9, 9.35, 4.05, 3.5, 2.75, "DB-Level Hardening", [
+        ("Constraints:", "`UNIQUE(idempotency_key)` + `CHECK(maker_id <> checker_id)`."),
+        ("Audit Ledger:", "Standalone `tbl_audit_logs` (`prev_hash`, `event_hash`)."),
+    ], accent=CRIMSON))
+    set_notes(s9, "[8:00–9:00 | M4] Following the Zoom-In Rule, here is the core cluster of our 12-table 3NF/BCNF ERD. Notice how UNIQUE idempotency keys and CHECK(maker_id <> checker_id) enforce business invariants right in SQLite/PostgreSQL. Now M5 will cover Architecture, Patterns, Security, and Cloud.")
+
+    # === SLIDE 10: ENTERPRISE ARCHITECTURE & TRADE-OFFS (1:00, M5) ===
+    s10, a10 = new_slide("push", "Arch/Sec")
+    add_header(s10, "Enterprise Architecture & Engineering Trade-Offs", "Defending 'Why, Not Just What' for offline edge caching and Multi-AZ cloud", "M5", "1:00", "Ch. 9")
+    p10 = add_rect(s10, 0.5, 1.12, 8.35, 5.68, WHITE, BORDER, 1.0, rounded=True)
+    add_picture_fit(s10, DIAG_DIR / "fig7_cloud_architecture.png", 0.56, 1.18, 8.23, 5.56)
+    a10.append(p10)
+    a10.append(add_card(s10, 9.05, 1.12, 3.8, 1.78, "Why Edge Event-Log Sync?", "Append-only SQLCipher outbox + UUID keys prevent duplicate loans across flaky 2G/3G retries.", accent=NAVY))
+    a10.append(add_card(s10, 9.05, 3.07, 3.8, 1.78, "Why Server-Side Final Score?", "Edge pre-qual gives instant UX, while server re-score enforces Risk Committee policy & audit.", accent=EMERALD))
+    a10.append(add_card(s10, 9.05, 5.02, 3.8, 1.78, "Why WebP + S3 Object Store?", "WebP cuts mobile payload ~30% (<=500 KB); 3NF DB stores only S3 URI + SHA-256 digest.", accent=TERRACOTTA))
+    set_notes(s10, "[9:00–10:00 | M5] Rather than just listing boxes, every boundary is an intentional trade-off: append-only outbox over last-write-wins for auditability, server-side authoritative re-score for compliance, and WebP S3 offloading to keep our 3NF database lean.")
+
+    # === SLIDE 11: GOF PATTERNS & OPENAPI 3.0.3 (1:00, M5) ===
+    s11, a11 = new_slide("fade", "Arch/Sec")
+    add_header(s11, "GoF Design Patterns & OpenAPI 3.0.3 Contracts", "4 Gang-of-Four patterns backed by 15 contract-first REST endpoints", "M5", "1:00", "Ch. 10–11")
+    a11.append(add_card(s11, 0.5, 1.15, 6.0, 2.7, "Strategy (`prototype/backend/strategies.py`)", [
+        ("Problem:", "Inconsistent branch DTI formulas."),
+        ("Solution:", "Hot-swap `StandardDTI`, `GroupGuaranteeDTI`, `SeasonalCashFlowDTI` with pinned `rule_version`."),
+    ], accent=NAVY))
+    a11.append(add_card(s11, 6.8, 1.15, 6.0, 2.7, "Factory (`prototype/backend/amortization.py`)", [
+        ("Problem:", "Complex flat, declining & seasonal installment math."),
+        ("Solution:", "`ScheduleFactory` guarantees exact principal + interest sum and `balance_after == 0.00`."),
+    ], accent=EMERALD))
+    a11.append(add_card(s11, 0.5, 4.05, 6.0, 2.75, "Observer (`prototype/backend/audit.py`)", [
+        ("Problem:", "Coupling business logic to compliance logging."),
+        ("Solution:", "`AuditObserver` appends SHA-256 hash-chained records on every ledger commit."),
+    ], accent=TERRACOTTA))
+    a11.append(add_card(s11, 6.8, 4.05, 6.0, 2.75, "Command/Outbox + OpenAPI 3.0.3 (15 Endpoints)", [
+        ("Sync & Score:", "`POST /sync/events`, `POST /underwriting/score`, `PUT /strategies/active`."),
+        ("Approve & Audit:", "`POST /underwriting/approve` (403 SoD), `GET /audit/export`, `400/401/403/409/422/503`."),
+    ], accent=SLATE))
+    set_notes(s11, "[10:00–11:00 | M5] Four GoF patterns map directly to real modules in our backend: Strategy for DTI scoring, Factory for dynamic amortization, Observer for hash-chained auditing, and Command/Outbox across 15 OpenAPI 3.0.3 endpoints.")
+
+    # === SLIDE 12: SECURITY, STRIDE & CLOUD FAILOVER (1:00, M5) ===
+    s12, a12 = new_slide("fade", "Arch/Sec")
+    add_header(s12, "Security, STRIDE Threat Model & Multi-AZ Cloud", "Defense-in-depth RBAC, deferred cryptographic SoD, and <5m RPO failover", "M5", "1:00", "Ch. 12–13")
+    a12.append(add_card(s12, 0.5, 1.15, 6.1, 5.65, "STRIDE Mitigations & RBAC Matrix", [
+        ("Spoofing:", "Per-device Ed25519 keys + mTLS cert pinning + 90-day rotation."),
+        ("Tampering:", "SHA-256 hash chain (`prev_hash || created_at || payload`)."),
+        ("Repudiation:", "Deferred Maker-Checker SoD (`maker_id != checker_id`) + 403 block."),
+        ("Info Disclosure:", "SQLCipher AES-256 on mobile + TLS 1.3 + 15m S3 signed URLs."),
+        ("DoS & Escalation:", "WAF 100 req/min + 5-role RBAC matrix (Rural Borrower denied write ops)."),
+    ], accent=CRIMSON))
+    a12.append(add_kpi_card(s12, 6.85, 1.15, 2.85, 1.45, "RPO < 5m", "Multi-AZ Postgres", "Synchronous streaming + WAL", NAVY))
+    a12.append(add_kpi_card(s12, 9.95, 1.15, 2.85, 1.45, "RTO < 30m", "Patroni Failover", "Stateless K8s HPA >= 70% CPU", EMERALD))
+    a12.append(add_card(s12, 6.85, 2.85, 5.95, 3.95, "7-Year Regulatory Compliance & Observability", [
+        ("Immutable Object Store:", "AES-256 S3 bucket retains collateral WebP assets for 7 years."),
+        ("Observability Stack:", "Prometheus + Grafana + Loki track sync latency, replay errors, and MTTR <= 15m."),
+        ("Verified Security:", "RBAC & SoD enforced both at FastAPI middleware and SQLite `CHECK` constraints."),
+    ], accent=SLATE))
+    set_notes(s12, "[11:00–12:00 | M5] Security spans every STRIDE vector with Ed25519 device signing, SQLCipher, SHA-256 chaining, and Multi-AZ Patroni failover achieving RPO under 5 minutes. Now M6 will showcase the live application in both Light and Dark Mode.")
+
+    # === SLIDE 13: LIVE APP INSIGHT — ACT 1 & ACT 2 (LIGHT MODE) (1:00, M6) ===
+    s13, a13 = new_slide("wipe", "Live App")
+    add_header(s13, "Live App Insight: Act 1 & Act 2 (Light Mode)", "Real Playwright captures: Offline Edge Outbox, WebP SHA-256 & HTTP 403 Maker-Checker SoD", "M6", "1:00", "D15 App")
+    b1 = add_browser_frame(s13, SHOT_DIR / "app_01_field_edge_light.png", 0.45, 1.12, 6.1, 4.35, "http://127.0.0.1:8000 — View 1: Field Edge (Light Mode)")
+    b2 = add_browser_frame(s13, SHOT_DIR / "app_02_underwriting_sod_light.png", 6.78, 1.12, 6.1, 4.35, "http://127.0.0.1:8000 — View 2: Underwriting & Maker-Checker SoD")
+    a13.extend([b1, b2])
+    a13.append(add_card(s13, 0.45, 5.62, 6.1, 1.25, "Act 1 Verified: Edge Compression & Idempotent Queue", "Canvas compresses 980 KB photo -> 12.3 KB WebP with live SHA-256 digest; UUID outbox replays 10x with 0 duplicates.", accent=EMERALD))
+    a13.append(add_card(s13, 6.78, 5.62, 6.1, 1.25, "Act 2 Verified: Strategy Hot-Swap & 403 SoD Block", "Same-user Field Officer approval immediately triggers HTTP 403 Forbidden; Checker role unlocks disbursement & schedule.", accent=CRIMSON))
+    set_notes(s13, "[12:00–13:00 | M6] Here is our live running FastAPI + Offline-First Web App in Light Mode. On the left, Act 1 compresses a 980 KB photo to 12.3 KB WebP with SHA-256 and queues an idempotent event. On the right, Act 2 demonstrates a real HTTP 403 Maker-Checker violation block.")
+
+    # === SLIDE 14: LIVE APP INSIGHT — ACT 3 & DARK MODE SHOWCASE (1:00, M6) ===
+    s14, a14 = new_slide("wipe", "Live App", dark=True)
+    add_header(s14, "Live App Insight: Act 3, Dark Mode & Settings", "Midnight Forest WCAG AA Dark Mode, SHA-256 Audit Verification & Edge Device Settings", "M6", "1:00", "D15 Dark", dark=True)
+    b3 = add_browser_frame(s14, SHOT_DIR / "app_04_audit_chain_dark.png", 0.45, 1.12, 6.1, 4.35, "http://127.0.0.1:8000 — View 4: Central Bank Audit (Dark Mode)", dark=True)
+    b4 = add_browser_frame(s14, SHOT_DIR / "app_05_settings_dark_mode.png", 6.78, 1.12, 6.1, 4.35, "http://127.0.0.1:8000 — Settings Drawer (Light / Dark / System)", dark=True)
+    a14.extend([b3, b4])
+    a14.append(add_kpi_card(s14, 0.45, 5.62, 3.9, 1.22, "CHAIN INTACT", "66 Audit Records Verified", "SHA-256 tamper simulation detects SQL edits", EMERALD, dark=True))
+    a14.append(add_kpi_card(s14, 4.65, 5.62, 3.9, 1.22, "10 / 10 PASS", "pytest E2E Suite (3.45s)", "TC-01..TC-10 & 100% Living RTM verified", TEAL_BRIGHT, dark=True))
+    a14.append(add_kpi_card(s14, 8.85, 5.62, 4.03, 1.22, "WCAG 2.1 AA", "Settings & Dark Mode", "FOUC-free theme, WebP quality & 375px safe", TERRACOTTA, dark=True))
+    set_notes(s14, "[13:00–14:00 | M6] Switching to our Midnight Forest Dark Mode via the accessible Settings Drawer, Act 3 verifies all 66 hash-chained audit records intact. Every single requirement is backed by 10/10 passing pytest tests and 100% Living RTM traceability.")
+
+    # === SLIDE 15: IMPACT SUMMARY & INTERACTIVE Q&A HUB (0:30, M6) ===
+    s15, a15 = new_slide("fade", "Q&A")
+    add_header(s15, "Executive Impact & Interactive Q&A Defense Hub", "100% Topic Card 06 coverage — click any topic card below to jump directly to backup evidence", "M6", "0:30", "Summary")
+    a15.append(add_kpi_card(s15, 0.5, 1.15, 3.9, 1.10, "16 / 16", "SAD Deliverables Complete", "Ch. 1–13, .docx, .pptx, OpenAPI, Live App", NAVY))
+    a15.append(add_kpi_card(s15, 4.7, 1.15, 3.9, 1.10, "14 / 14", "Living RTM Rows Verified", "15/15 OpenAPI ops & 12/12 3NF tables traced", EMERALD))
+    a15.append(add_kpi_card(s15, 8.9, 1.15, 3.9, 1.10, "10 / 10", "Automated E2E Tests Pass", "Idempotency, SoD, Strategy, Tamper & Load", TERRACOTTA))
+
+    qa_topics = [
+        ("Q1: Offline Sync Idempotency ▶", "How 10x retries produce 0 duplicate loans", 16),
+        ("Q2: Strategy DTI Versioning ▶", "Preventing branch scoring drift without redeploy", 17),
+        ("Q3: Offline Maker-Checker SoD ▶", "Enforcing dual control without constant 3G", 18),
+        ("Q4: WebP Media & 3NF Integrity ▶", "Keeping photos <=500 KB out of relational tables", 19),
+        ("Q5: 8-Week Gate Governance ▶", "How 6 members stayed aligned via Living RTM", 20),
+    ]
+    for i, (qt, qsub, tgt) in enumerate(qa_topics):
+        qx = 0.5 + (i % 3) * 4.18 if i < 3 else 2.6 + (i - 3) * 4.18
+        qy = 2.55 if i < 3 else 4.65
+        qcard = add_card(s15, qx, qy, 3.95, 1.80, qt, qsub + "\n\nClick card to jump to Slide " + str(tgt), accent=TERRACOTTA)
+        a15.append(qcard)
+        # Note: wired after all slides created in final pass
+
+    set_notes(s15, "[14:00–14:30 | M6] To summarize: all 16 deliverables, 14 Living RTM rows, and 10 E2E tests are verified and complete. We finish right at 14:30 and welcome your questions—click any Q&A topic card for deep-dive evidence.")
+
+    # === SLIDES 16–20: 5 BACKUP Q&A DEFENSE SLIDES ===
+    qa_details = [
+        ("Q&A 1: Idempotent Offline Event-Log Sync", "Proving zero duplicate loans or repayments across flaky rural 2G/3G networks",
+         [("Client UUID Keys:", "Every offline `loan_origination` and `repayment_capture` generates a UUID v4 `idempotency_key`."),
+          ("Server Cache (`tbl_sync_idempotency`):", "Stores processed keys + SHA-256 payload digest; identical retries return `duplicate_count: 1` with HTTP 200."),
+          ("Conflict Detection:", "Reusing an `idempotency_key` with a different payload returns HTTP 409 Conflict."),
+          ("Verified Evidence (`TC-01` & `TC-09`):", "10x replay test and 50-event 14-day batch test both pass with 0 duplicates.")],
+         "Act 1 Live Replay Proof", "In the Field Edge console, clicking 'Replay Same Sync 10x' executes 10 sequential POSTs and confirms 0 duplicate rows created."),
+        ("Q&A 2: Strategy Pattern & DTI Rule Versioning", "How Risk & Credit Committee eliminates ~18% branch scoring variance",
+         [("GoF `ScoringStrategy` ABC:", "Decouples `StandardDTI`, `GroupGuaranteeDTI`, and `SeasonalCashFlowDTI`."),
+          ("Zero-Redeploy Hot Swap:", "`PUT /api/v1/mfi/strategies/active` updates `tbl_loan_strategies` immediately."),
+          ("Audit Pinning:", "Every score writes `strategy_id` + `rule_version` into `tbl_credit_scores`."),
+          ("Verified Evidence (`TC-04`):", "Automated test hot-swaps strategies on the same borrower and verifies distinct DTI ratios.")],
+         "Regulatory Reproducibility", "Central Bank auditors can reproduce any historical approval decision against the exact pinned `rule_version`."),
+        ("Q&A 3: Deferred Cryptographic Maker-Checker SoD", "Enforcing Separation of Duties when Field Officers originate offline",
+         [("Maker (Offline Edge):", "Field Officer signs origination locally using device Ed25519 keystore."),
+          ("Checker (Online Governance):", "Branch Underwriter or Risk Committee member co-signs online."),
+          ("Dual-Layer Enforcement:", "FastAPI RBAC (`security.py`) AND SQLite `CHECK(maker_id <> checker_id)` block self-approval."),
+          ("Verified Evidence (`TC-05`):", "Same-user approval returns HTTP 403 Forbidden and writes a `SOD_VIOLATION` audit record.")],
+         "Why Not Pure Edge Approval?", "Allowing offline self-approval creates fraud exposure; deferred online Checker guarantees 4-eyes compliance."),
+        ("Q&A 4: Collateral WebP Compression & 3NF Integrity", "Storing high-res rural collateral photos without bloating PostgreSQL",
+         [("Edge Canvas Compression:", "Browser/device compresses JPEG/PNG collateral photos to WebP <= 500 KB (~30% smaller)."),
+          ("Cryptographic Integrity:", "WebCrypto computes SHA-256 digest before queuing; server verifies digest on sync."),
+          ("3NF Storage Separation:", "Binary WebP blobs reside in AES-256 S3 object store; `tbl_collateral_assets` stores only URI + hash."),
+          ("Verified Evidence (`TC-02`):", "Tampered photo hashes are rejected with HTTP 422 and logged.")],
+         "15-Minute Signed URLs", "Even if a URL leaks, S3 signed URLs expire in 15 minutes and require RBAC authorization to mint."),
+        ("Q&A 5: 8-Week Compressed SDLC Governance", "How 6 members delivered all 16 deliverables on time without diagram-to-code drift",
+         [("Hybrid RUP + 1-Week Sprints:", "4 RUP Phase Gates (Ch. 1–13) broken into 8 weekly vertical increments."),
+          ("3-3-3-1 Weekly Gate (10 Min):", "RTM Delta (3m) -> Working Artifact Demo (3m) -> Blocker Decision (3m) -> Next DoR (1m)."),
+          ("Deterministic CI Checks:", "`rtm/verify_rtm.py` validates 14 RTM rows against 15 OpenAPI ops and 12 SQL tables."),
+          ("Verified Evidence:", "100% RTM pass + 20-slide animated `.pptx` + 3.38 MB `.docx` + 10/10 `pytest` pass.")],
+         "Separate Builder & Grader", "Every phase passed an independent reviewer pass before merging to `main`."),
+    ]
+
+    qa_hub_links = []
+    for q_idx, (q_title, q_sub, q_bullets, side_t, side_b) in enumerate(qa_details, start=16):
+        sq, aq = new_slide("fade", "Q&A")
+        add_header(sq, q_title, q_sub, "Team", "Q&A", f"Backup {q_idx - 15}")
+        aq.append(add_card(sq, 0.5, 1.18, 7.9, 5.4, "Technical Defense & Verified Evidence", q_bullets, accent=NAVY))
+        aq.append(add_card(sq, 8.65, 1.18, 4.18, 3.6, side_t, side_b, accent=EMERALD))
+        back_btn = add_pill(sq, 8.65, 5.10, 4.18, 0.55, "↩ Back to Q&A Defense Hub (Slide 15)", TERRACOTTA, WHITE, fs=11.5)
+        aq.append(back_btn)
+        qa_hub_links.append((sq, back_btn))
+        set_notes(sq, f"[Q&A Backup {q_idx - 15}] {q_title}: {side_b}")
+
+    # Wire Q&A Hub cards on Slide 15 -> Slides 16..20 and Back buttons -> Slide 15
+    all_slides = [m[0] for m in slides_meta]
+    # The 5 Q&A cards on Slide 15 are the last 5 items added to a15
+    for idx, qcard in enumerate(a15[-5:]):
+        wire_hlink_slide(s15, qcard, all_slides[15 + idx])
+    for sq, back_btn in qa_hub_links:
+        wire_hlink_slide(sq, back_btn, s15)
+
+    # Final pass: attach interactive Navigation Dock, <p:transition>, and <p:timing> to all 20 slides
+    for idx, (sl, trans_kind, anim_shapes, active_sec, dark) in enumerate(slides_meta, start=1):
+        add_nav_dock(sl, idx, all_slides, active_sec, dark=dark)
+        attach_transition_and_timing(sl, trans_kind, anim_shapes)
+
     prs.save(str(OUTPUT_PATH))
-    print(f"Generated {OUTPUT_PATH} ({len(prs.slides)} slides)")
+    print(f"Generated {OUTPUT_PATH} ({len(prs.slides)} slides, {OUTPUT_PATH.stat().st_size} bytes)")
 
 
 if __name__ == "__main__":
-    main()
+    build_deck()

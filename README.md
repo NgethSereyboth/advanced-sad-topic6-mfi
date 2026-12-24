@@ -73,6 +73,7 @@ Open `http://127.0.0.1:8000` in your browser to access the Offline-First MFI Web
 - **Act 1 (Field Edge):** Capture Borrower KYC, Solidarity Group quorum, and WebP-compressed collateral photo offline, then sync idempotently (including **Replay Same Sync 10x**).
 - **Act 2 (Underwriting & Maker-Checker):** Hot-swap `ScoringStrategy` (`StandardDTI`, `GroupGuaranteeDTI`, `SeasonalCashFlowDTI`), verify HTTP `403` Maker-Checker SoD enforcement, and generate a dynamic amortization schedule (`flat`, `declining`, `seasonal`).
 - **Act 3 (Repayment & Central Bank Audit):** Capture offline repayments, run Auto-Reconcile Batch, verify the SHA-256 hash chain, and test tamper detection.
+- **Settings & Dark Mode:** Open the **Settings** drawer (`Light` / `Dark` / `System` Midnight Forest WCAG AA theme, WebP quality slider, Auto-Sync toggle, and Ed25519 device identity).
 
 ### 4.2 Run Automated Test Suite (`TC-01`–`TC-10`)
 
@@ -90,10 +91,14 @@ python rtm/verify_rtm.py
 
 ```bash
 # Rebuild Master System Specification (.docx)
-python masterdoc/build_master_spec.py
+python scripts/build_master_spec_docx.py
 
-# Rebuild 15-Minute Executive Defense Deck (.pptx)
+# Capture live Light & Dark Mode UI screenshots (Playwright)
+python presentation/capture_app_screenshots.py
+
+# Rebuild 20-slide Animated & Interactive Executive Defense Deck (.pptx) & verify OOXML
 python presentation/build_deck.py
+python presentation/verify_pptx_xml.py
 ```
 
 ---

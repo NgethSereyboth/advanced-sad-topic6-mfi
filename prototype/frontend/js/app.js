@@ -92,6 +92,7 @@
   // --------------------------------------------------------------------------
   function switchView(viewId) {
     uiState.activeView = viewId;
+    clearAlerts();
     document.querySelectorAll('.view-panel').forEach((panel) => {
       panel.hidden = panel.id !== viewId;
     });
@@ -142,19 +143,27 @@
   // Appearance: Settings Drawer
   // --------------------------------------------------------------------------
   function openSettingsDrawer() {
-    $('settings-drawer').classList.add('active');
-    $('settings-backdrop').classList.add('active');
+    const drawer = $('settings-drawer');
+    const backdrop = $('settings-backdrop');
+    drawer.hidden = false;
+    backdrop.hidden = false;
+    drawer.classList.add('active');
+    backdrop.classList.add('active');
     document.body.style.overflow = 'hidden';
-    // Restore focus to open button on close later
-    $('settings-open-btn').setAttribute('data-was-focused', 'true');
+    const closeBtn = drawer.querySelector('.settings-drawer-close');
+    if (closeBtn) closeBtn.focus();
   }
 
   function closeSettingsDrawer() {
-    $('settings-drawer').classList.remove('active');
-    $('settings-backdrop').classList.remove('active');
+    const drawer = $('settings-drawer');
+    const backdrop = $('settings-backdrop');
+    if (drawer.hidden && !drawer.classList.contains('active')) return;
+    drawer.classList.remove('active');
+    backdrop.classList.remove('active');
+    drawer.hidden = true;
+    backdrop.hidden = true;
     document.body.style.overflow = '';
-    // Focus restoration to open button
-    setTimeout(() => $('settings-open-btn').focus(), 100);
+    $('settings-open-btn').focus();
   }
 
   // --------------------------------------------------------------------------
@@ -843,7 +852,11 @@
   // Bootstrap
   // --------------------------------------------------------------------------
   function init() {
-    // Theme toggle wiring already applied above via applyTheme + matchMedia
+    $('role-select').addEventListener('change', (e) => {
+      API.setActiveRole(e.target.value);
+      syncTopBar();
+      showBanner('info', `Active Role switched to ${e.target.value} (${API.getActiveActor().userId}).`);
+    });
 
     // Settings drawer open/close
     $('settings-open-btn').addEventListener('click', openSettingsDrawer);

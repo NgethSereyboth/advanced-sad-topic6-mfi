@@ -17,6 +17,9 @@
   --ink-inverse: #F7F5F0;      /* Light text on Forest/Dark */
 
   /* Brand & Semantic Accents */
+  --topbar-bg: #0F3D3E;
+  --topbar-ink: #F7F5F0;
+  --topbar-muted: #CBE0DE;
   --brand-primary: #0F3D3E;    /* Deep Forest / Teal-Slate */
   --brand-primary-hover: #0A2C2D;
   --brand-tint: #E3EFEF;       /* Soft Teal Wash */
@@ -85,6 +88,9 @@
   --ink-muted: #8AA2A5;
   --ink-inverse: #0B1415;
 
+  --topbar-bg: #0D2627;
+  --topbar-ink: #EDF2F1;
+  --topbar-muted: #9AC5C3;
   --brand-primary: #2FA89F;
   --brand-primary-hover: #3DC0B6;
   --brand-tint: #133537;

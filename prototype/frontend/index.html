@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MFI Rural Credit & Offline-First Operations Console</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230F3D3E'/><text x='16' y='22' font-size='16' font-weight='bold' text-anchor='middle' fill='%23F7F5F0'>M</text></svg>" />
   <link rel="stylesheet" href="./styles/tokens.css" />
   <link rel="stylesheet" href="./styles/app.css" />
   <script>
@@ -124,7 +125,7 @@
     <div id="live-status-region" class="live-banner-region" aria-live="polite" aria-atomic="true"></div>
     <div id="live-alert-region" class="live-banner-region" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
-    <!-- =================================================================== -->
+    <!-- ===================================================================
          VIEW 1: FIELD EDGE (KYC, Group Quorum, WebP + SHA-256, Outbox Sync)
          =================================================================== -->
     <section id="view-field" class="view-panel" role="tabpanel" aria-labelledby="tab-field">
@@ -280,13 +281,13 @@
       </div>
     </section>
 
-    <!-- =================================================================== -->
+    <!-- ===================================================================
          VIEW 2: UNDERWRITING & MAKER-CHECKER
          =================================================================== -->
     <section id="view-underwriting" class="view-panel" role="tabpanel" aria-labelledby="tab-underwriting" hidden>
       <div class="view-header">
         <div>
-          <h2 class="view-title">Underwriting Strategy&amp; Maker-Checker SoD</h2>
+          <h2 class="view-title">Underwriting Strategy &amp; Maker-Checker SoD</h2>
           <p class="view-subtitle">Hot-swap scoring strategies without deployment, enforce Maker != Checker Segregation of Duties, and disburse dynamic schedules.</p>
         </div>
         <span class="badge badge-neutral" id="active-strategy-badge">Active Strategy: StandardDTI (v1.0)</span>
@@ -316,7 +317,7 @@
 
           <div class="card">
             <div class="card-header">
-              <h3 class="card-title">2. Disbursement&amp; Amortization Engine</h3>
+              <h3 class="card-title">2. Disbursement &amp; Amortization Engine</h3>
             </div>
             <div class="card-body">
               <div class="form-grid">
@@ -395,7 +396,7 @@
       </div>
     </section>
 
-    <!-- =================================================================== -->
+    <!-- ===================================================================
          VIEW 3: REPAYMENT & AUTO-RECON
          =================================================================== -->
     <section id="view-repayment" class="view-panel" role="tabpanel" aria-labelledby="tab-repayment" hidden>
@@ -503,7 +504,7 @@
       </div>
     </section>
 
-    <!-- =================================================================== -->
+    <!-- ===================================================================
          VIEW 4: CENTRAL BANK AUDIT
          =================================================================== -->
     <section id="view-audit" class="view-panel" role="tabpanel" aria-labelledby="tab-audit" hidden>
@@ -555,8 +556,8 @@
     </section>
   </main>
 
+  <div class="settings-backdrop" id="settings-backdrop" hidden></div>
   <aside id="settings-drawer" class="settings-drawer" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
-    <div class="settings-backdrop" id="settings-backdrop"></div>
     <div>
       <button type="button" class="settings-drawer-close" aria-label="Close settings drawer">
         &times;
