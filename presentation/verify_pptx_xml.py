@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import sys
 import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from pptx import Presentation
 
-PPTX_PATH = Path(__file__).resolve().parent / "MFI_Topic6_Executive_Defense.pptx"
+PPTX_PATH = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parent / "MFI_Topic6_Executive_Defense.pptx"
 NS = {
     "p": "http://schemas.openxmlformats.org/presentationml/2006/main",
     "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
