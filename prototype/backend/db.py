@@ -43,7 +43,7 @@ def get_connection(db_path: str | os.PathLike[str] | None = None) -> sqlite3.Con
     """Open a SQLite connection with foreign keys and a busy timeout enabled."""
     path = get_db_path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path), timeout=30.0)
+    conn = sqlite3.connect(str(path), timeout=30.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     conn.execute("PRAGMA busy_timeout = 30000;")
