@@ -1,0 +1,98 @@
+erDiagram
+    tbl_borrowers ||--o{ tbl_group_guarantees : "co-guarantees"
+    tbl_groups ||--o{ tbl_group_guarantees : "contains"
+    tbl_groups ||--o{ tbl_loans : "backs"
+    tbl_borrowers ||--o{ tbl_loans : "applies"
+    tbl_loan_strategies ||--o{ tbl_loans : "versions"
+    tbl_loan_strategies ||--o{ tbl_credit_scores : "pins rule_version"
+    tbl_loans ||--o{ tbl_collateral_assets : "owns"
+    tbl_loans ||--o{ tbl_credit_scores : "produces"
+    tbl_loans ||--o{ tbl_approval_logs : "records"
+    tbl_loans ||--o{ tbl_amortization_schedules : "generates"
+    tbl_amortization_schedules ||--o{ tbl_repayments : "matches"
+    tbl_recon_batches ||--o{ tbl_repayments : "reconciles"
+
+    tbl_borrowers {
+        bigint borrower_id PK
+        varchar full_name "NOT NULL"
+        varchar kyc_status "pending|verified|rejected"
+    }
+
+    tbl_groups {
+        bigint group_id PK
+        smallint min_quorum "CHECK 3..50"
+    }
+
+    tbl_group_guarantees {
+        bigint guarantee_id PK
+        bigint group_id FK
+        bigint borrower_id FK
+        decimal guarantee_share_pct "CHECK 1..100"
+    }
+
+    tbl_collateral_assets {
+        bigint asset_id PK
+        bigint loan_id FK
+        varchar webp_uri "S3 WebP <= 500 KB"
+        char sha256_hash "CHAR(64)"
+    }
+
+    tbl_loan_strategies {
+        bigint strategy_id PK
+        varchar strategy_type "Standard|GroupGuarantee|Seasonal"
+        decimal dti_threshold "CHECK 1..100"
+        varchar rule_version "pinned version"
+    }
+
+    tbl_loans {
+        bigint loan_id PK
+        bigint borrower_id FK
+        bigint group_id FK
+        bigint strategy_id FK
+        decimal principal_amount "CHECK > 0"
+        varchar status "draft|synced|scored|pending|approved|active|closed|defaulted"
+    }
+
+    tbl_credit_scores {
+        bigint score_id PK
+        bigint loan_id FK
+        bigint strategy_id FK
+        decimal dti_ratio "CHECK >= 0"
+        varchar verdict "PASS|ESCALATE|REJECT"
+    }
+
+    tbl_approval_logs {
+        bigint log_id PK
+        bigint loan_id FK
+        bigint maker_id FK
+        bigint checker_id FK "CHECK maker_id <> checker_id"
+        varchar ed25519_sig "non-repudiation"
+    }
+
+    tbl_amortization_schedules {
+        bigint schedule_id PK
+        bigint loan_id FK
+        decimal installment_amount "CHECK > 0"
+        varchar schedule_type "flat|declining|seasonal"
+    }
+
+    tbl_repayments {
+        bigint repayment_id PK
+        bigint loan_id FK
+        bigint schedule_id FK
+        bigint batch_id FK
+        decimal amount "CHECK > 0"
+        char idempotency_key "CHAR(36) UNIQUE"
+    }
+
+    tbl_recon_batches {
+        bigint batch_id PK
+        varchar status "pending|matched|discrepancy"
+    }
+
+    tbl_audit_logs {
+        bigint audit_id PK
+        char prev_hash "CHAR(64)"
+        char event_hash "SHA-256(prev_hash || created_at || payload)"
+        timestamp created_at
+    }

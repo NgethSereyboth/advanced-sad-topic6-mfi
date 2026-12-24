@@ -1,0 +1,39 @@
+flowchart LR
+    subgraph L1["Rural Borrower"]
+        A1["Visits branch with paper loan request"]
+        A2["Waits for manual decision"]
+    end
+
+    subgraph L2["Field Credit Officer (Paper)"]
+        B1["Collects paper KYC form & collateral photos"]
+        B2["Delivers paper folder to branch office"]
+    end
+
+    subgraph L3["Branch Data Entry"]
+        C1["Manual data re-entry into spreadsheet (BOTTLENECK: 10-day delay)"]
+        C2["Manual branch-specific DTI spreadsheet (BOTTLENECK: ~18% variance)"]
+        C3["Files paper documents physically"]
+    end
+
+    subgraph L4["Branch Underwriter & Credit Committee"]
+        D1["Manual credit review & committee sign-off"]
+        D2["Manual approval note on paper"]
+    end
+
+    subgraph L5["Finance / Treasury"]
+        E1["Manual weekly repayment batch collection"]
+        E2["Manual end-of-week reconciliation (BOTTLENECK: 3-5 day lag)"]
+        E3["Manual ledger update & receipt filing"]
+    end
+
+    A1 --> B1 --> B2 --> C1
+    C1 --> C2 --> D1 --> D2 --> A2
+    C1 --> C3
+    C2 --> C3
+    D2 --> E1 --> E2 --> E3
+    E2 -.->|"Errors & missing receipts"| C1
+
+    classDef bottleneck fill:#fde2e1,stroke:#c0392b,stroke-width:3px,color:#7b1d16;
+    class C1,C2,E2 bottleneck;
+    classDef paper fill:#fff7e6,stroke:#b7791f,stroke-width:1.5px,color:#5c3d00;
+    class A1,B1,B2,C3,D1,D2,E1,E3 paper;

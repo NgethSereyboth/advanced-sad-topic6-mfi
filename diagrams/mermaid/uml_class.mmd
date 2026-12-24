@@ -1,0 +1,127 @@
+classDiagram
+    direction LR
+
+    class Borrower {
+        +bigint borrower_id
+        +string full_name
+        +string kyc_status
+        +captureOfflineKYC()
+    }
+
+    class Group {
+        +bigint group_id
+        +int min_quorum
+        +validateQuorum()
+    }
+
+    class GroupGuarantee {
+        +bigint guarantee_id
+        +decimal guarantee_share_pct
+        +verifyConsentSignature()
+    }
+
+    class Loan {
+        +bigint loan_id
+        +decimal principal_amount
+        +string status
+        +submitForScoring()
+        +disburse()
+    }
+
+    class CollateralAsset {
+        +bigint asset_id
+        +string webp_uri
+        +char sha256_hash
+        +verifyDigest()
+    }
+
+    class LoanStrategy {
+        +bigint strategy_id
+        +string strategy_type
+        +decimal dti_threshold
+        +string rule_version
+        +publish()
+    }
+
+    class CreditScore {
+        +bigint score_id
+        +decimal dti_ratio
+        +string verdict
+        +string rule_version
+    }
+
+    class ApprovalLog {
+        +bigint log_id
+        +bigint maker_id
+        +bigint checker_id
+        +string ed25519_sig
+        +assertMakerCheckerSoD()
+    }
+
+    class AmortizationSchedule {
+        +bigint schedule_id
+        +decimal installment_amount
+        +string schedule_type
+        +generate()
+    }
+
+    class Repayment {
+        +bigint repayment_id
+        +char idempotency_key
+        +decimal amount
+        +syncIdempotent()
+    }
+
+    class ReconBatch {
+        +bigint batch_id
+        +string status
+        +reconcile()
+    }
+
+    class AuditLog {
+        +bigint audit_id
+        +char prev_hash
+        +char event_hash
+        +appendChainedEvent()
+    }
+
+    class ScoringStrategy {
+        <<interface>>
+        +calculateDTI(borrower, loan, strategy) decimal
+        +getRuleVersion() string
+    }
+
+    class StandardDTI {
+        +calculateDTI(borrower, loan, strategy) decimal
+    }
+
+    class GroupGuaranteeDTI {
+        +calculateDTI(borrower, loan, strategy) decimal
+    }
+
+    class SeasonalCashFlowDTI {
+        +calculateDTI(borrower, loan, strategy) decimal
+    }
+
+    class ScheduleFactory {
+        +create(principal, rate, tenor, type) AmortizationSchedule
+    }
+
+    Borrower "1" --> "0..*" GroupGuarantee : co-guarantees
+    Group "1" --> "0..*" GroupGuarantee : contains
+    Group "1" --> "0..*" Loan : backs
+    Borrower "1" --> "0..*" Loan : applies
+    LoanStrategy "1" --> "0..*" Loan : versions
+    Loan "1" *-- "0..*" CollateralAsset : owns
+    Loan "1" *-- "0..*" CreditScore : produces
+    Loan "1" *-- "0..*" ApprovalLog : records
+    Loan "1" *-- "1..*" AmortizationSchedule : generates
+    AmortizationSchedule "1" --> "0..*" Repayment : matches
+    ReconBatch "1" --> "0..*" Repayment : reconciles
+    LoanStrategy "1" --> "0..*" CreditScore : pins rule_version
+    AuditLog ..> Loan : observes
+    ScoringStrategy <|.. StandardDTI
+    ScoringStrategy <|.. GroupGuaranteeDTI
+    ScoringStrategy <|.. SeasonalCashFlowDTI
+    CreditScore ..> ScoringStrategy : uses
+    ScheduleFactory ..> AmortizationSchedule : creates

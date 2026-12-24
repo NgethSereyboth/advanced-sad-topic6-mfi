@@ -1,0 +1,40 @@
+sequenceDiagram
+    autonumber
+    actor FCO as Field App (Offline Edge)
+    participant SG as Sync Gateway
+    participant IC as Idempotency Cache
+    participant SE as Strategy Engine
+    participant LG as Ledger
+    participant AL as AuditLog
+
+    FCO->>FCO: Append offline repayment / origination command (UUID + SHA-256 payload)
+    Note over FCO: Stored in SQLCipher append-only event log (up to 14 days offline)
+
+    FCO->>SG: POST /api/v1/mfi/sync/events (batch + Ed25519 signature)
+    activate SG
+    SG->>SG: Verify device Ed25519 signature and mTLS certificate
+    SG->>IC: Check idempotency_key (UUID)
+    activate IC
+    IC-->>SG: Not seen / duplicate status
+    deactivate IC
+
+    alt Duplicate idempotency_key with matching payload
+        SG-->>FCO: 200 OK (duplicate_count = 1, no state change)
+    else Duplicate key with mismatched payload hash
+        SG-->>FCO: 409 Conflict
+    else New event
+        SG->>SE: Run ScoringStrategy.calculateDTI(payload, rule_version)
+        activate SE
+        SE-->>SG: DTI ratio, verdict, pinned rule_version
+        deactivate SE
+        SG->>LG: Persist loan / repayment and post double-entry ledger entries
+        activate LG
+        LG-->>SG: Ledger commit acknowledged
+        deactivate LG
+        SG->>AL: Append hash-chained event (SHA-256(prev_hash || event_data))
+        activate AL
+        AL-->>SG: audit_id + event_hash
+        deactivate AL
+        SG-->>FCO: 202 Accepted (processed_count, duplicate_count = 0)
+    end
+    deactivate SG

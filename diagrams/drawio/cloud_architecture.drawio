@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="app.diagrams.net" agent="MFI-D04-D14 DrawIO Builder" version="24.7.17" type="device">
+  <diagram id="cloud-arch" name="Offline-First Edge &amp; Multi-AZ Cloud Architecture">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="tier-edge" value="Field Edge (Offline-First)" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;align=center;verticalAlign=top;spacingTop=8;fillColor=#f8fafc;strokeColor=#1F3864;strokeWidth=2;fontStyle=1;fontSize=15;fontColor=#1F3864;" vertex="1" parent="1">
+          <mxGeometry x="40" y="50" width="320" height="760" as="geometry" />
+        </mxCell>
+        <mxCell id="tier-perim" value="Internet Perimeter" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;align=center;verticalAlign=top;spacingTop=8;fillColor=#f8fafc;strokeColor=#1F3864;strokeWidth=2;fontStyle=1;fontSize=15;fontColor=#1F3864;" vertex="1" parent="1">
+          <mxGeometry x="400" y="50" width="300" height="760" as="geometry" />
+        </mxCell>
+        <mxCell id="tier-k8s" value="Kubernetes Cluster (Stateless Pods, HPA &gt;= 70% CPU)" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;align=center;verticalAlign=top;spacingTop=8;fillColor=#f8fafc;strokeColor=#1F3864;strokeWidth=2;fontStyle=1;fontSize=15;fontColor=#1F3864;" vertex="1" parent="1">
+          <mxGeometry x="740" y="50" width="420" height="760" as="geometry" />
+        </mxCell>
+        <mxCell id="tier-data" value="Multi-AZ Data Tier (RPO &lt; 5 min, RTO &lt; 30 min)" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;align=center;verticalAlign=top;spacingTop=8;fillColor=#f8fafc;strokeColor=#1F3864;strokeWidth=2;fontStyle=1;fontSize=15;fontColor=#1F3864;" vertex="1" parent="1">
+          <mxGeometry x="1200" y="50" width="420" height="760" as="geometry" />
+        </mxCell>
+        <mxCell id="cl-app" value="Field Officer Mobile App&#xa;(Offline Mode)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="80" y="110" width="240" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="cl-sql" value="SQLCipher AES-256&#xa;Local Store (14-day event log)" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;fillColor=#e0f2f1;strokeColor=#0F766E;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="80" y="230" width="240" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="cl-webp" value="WebP Collateral&#xa;&lt;= 500 KB + SHA-256" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="70" y="360" width="125" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="cl-key" value="Ed25519 Keystore&#xa;+ TEE Biometrics" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="205" y="360" width="125" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="cl-note" value="NFR-01: &gt;= 14 days offline queue&#xa;NFR-03: AES-256 at rest, TLS 1.3 + pinning" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff4d6;strokeColor=#B7791F;fontSize=12;fontColor=#5C3D00;" vertex="1" parent="1">
+          <mxGeometry x="70" y="620" width="260" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="cl-tls" value="TLS 1.3 + Certificate Pinning + mTLS" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#fff4d6;strokeColor=#B7791F;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="430" y="180" width="240" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="cl-waf" value="WAF Rate Limit&#xa;100 req/min/IP" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#fde2e1;strokeColor=#C0392B;strokeWidth=3;fontColor=#7B1D16;fontStyle=1;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="430" y="320" width="240" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="cl-lb" value="Load Balancer&#xa;HTTPS /api/v1/mfi" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="430" y="460" width="240" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="cl-sync" value="sync-gateway Pod&#xa;Idempotency Cache + back-pressure" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="770" y="160" width="350" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="cl-under" value="underwriting-engine Pod&#xa;ScoringStrategy + ScheduleFactory" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="770" y="270" width="350" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="cl-recon" value="recon-service Pod&#xa;Auto-Recon Matching" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="770" y="380" width="350" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="cl-audit" value="audit-service Pod&#xa;SHA-256 Hash Chain + Export" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e0f2f1;strokeColor=#0F766E;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="770" y="490" width="350" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="cl-pg1" value="PostgreSQL Primary (AZ-A)&#xa;3NF/BCNF schema" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1240" y="160" width="340" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="cl-pg2" value="PostgreSQL Standby (AZ-B)&#xa;Patroni automated failover" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;fillColor=#e8f0fe;strokeColor=#2B6CB0;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1240" y="310" width="340" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="cl-s3" value="S3 / MinIO Bucket (AES-256)&#xa;WebP &lt;= 500 KB | 15-min signed URLs | 7-yr retention" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;fillColor=#e0f2f1;strokeColor=#0F766E;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1240" y="500" width="340" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="cl-rpo" value="RPO &lt; 5 min | RTO &lt; 30 min&#xa;Patroni automated failover" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#e3f6e8;strokeColor=#1E8449;strokeWidth=2;fontColor=#14532D;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1240" y="660" width="340" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="cl-cbr" value="Central Bank Regulator&#xa;Immutable SHA-256 audit export | 7-year retention" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;fillColor=#f0e9ff;strokeColor=#6B46C1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="770" y="850" width="470" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="ecl-1" value="append event" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="cl-app" target="cl-sql">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ecl-2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="cl-webp" target="cl-sql">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ecl-3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="cl-key" target="cl-sql">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ecl-4" value="HTTPS batch sync" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#1F3864;" edge="1" parent="1" source="cl-app" target="cl-tls">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ecl-5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="cl-tls" target="cl-waf">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ecl-6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="cl-waf" target="cl-lb">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ecl-7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="cl-lb" target="cl-sync">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ecl-8" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="cl-lb" target="cl-under">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ecl-9" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="cl-lb" target="cl-recon">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ecl-10" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="cl-lb" target="cl-audit">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ecl-11" value="SQL writes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="cl-sync" target="cl-pg1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ecl-12" value="SQL writes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="cl-under" target="cl-pg1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ecl-13" value="15-min signed URLs" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="cl-under" target="cl-s3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ecl-14" value="audit bundle" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;" edge="1" parent="1" source="cl-audit" target="cl-s3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ecl-15" value="streaming replication" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;startArrow=block;startFill=1;strokeColor=#2B6CB0;" edge="1" parent="1" source="cl-pg1" target="cl-pg2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ecl-16" value="WAL / audit archive" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;dashed=1;strokeColor=#0F766E;" edge="1" parent="1" source="cl-pg2" target="cl-s3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ecl-17" value="GET /api/v1/mfi/audit/export" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.6;strokeColor=#6B46C1;" edge="1" parent="1" source="cl-audit" target="cl-cbr">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

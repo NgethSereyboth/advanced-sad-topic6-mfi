@@ -1,0 +1,26 @@
+flowchart TD
+    START(["Start: Field Officer captures offline repayment"])
+    CAP["Validate receipt fields & compute SHA-256 payload hash"]
+    QUEUE["Append OfflineCommand (UUID idempotency key) to SQLCipher queue"]
+    SYNC["Sync Gateway verifies Ed25519 signature & deduplicates UUID"]
+    FORK{"Fork (parallel)"}
+    LOCAL["Update local borrower balance & issue digital receipt"]
+    MATCH["Match repayment against central amortization schedule"]
+    JOIN{"Join (AND)"}
+    DEC{"XOR: Matched?"}
+    OK["Persist tbl_recon_batches status = matched & notify borrower"]
+    DISC["Flag tbl_recon_batches status = discrepancy & open Treasury review"]
+    AUDIT["Append SHA-256 hash-chained AuditLog entry"]
+    ENDN(["End"])
+
+    START --> CAP --> QUEUE --> SYNC --> FORK
+    FORK -->|"Branch A"| LOCAL
+    FORK -->|"Branch B"| MATCH
+    LOCAL --> JOIN
+    MATCH --> JOIN
+    JOIN --> DEC
+    DEC -->|"Matched"| OK
+    DEC -->|"Discrepancy"| DISC
+    OK --> AUDIT
+    DISC --> AUDIT
+    AUDIT --> ENDN

@@ -1,0 +1,75 @@
+flowchart LR
+    subgraph L1["Rural Borrower"]
+        RB1(["Submit digital loan request & group consent"])
+        RB2(["Receive disbursement / digital receipt"])
+        RB3(["Receive fair amortization schedule"])
+    end
+
+    subgraph L2["Field Credit Officer (Offline Edge)"]
+        FCO1["T-01: Capture offline KYC, group guarantee & WebP collateral"]
+        FCO2["Edge DTI pre-qualification via ScoringStrategy"]
+        FCO3["T-06: Capture offline repayment receipt"]
+        FCO4[["SQLCipher append-only event queue (14 days offline)"]]
+    end
+
+    subgraph L3["Automated Sync & Underwriting Engine"]
+        SG1["POST /api/v1/mfi/sync/events (UUID idempotency + Ed25519)"]
+        TMR1{{"Timer boundary: 10-day offline queue alert"}}
+        ERR1{{"Error boundary: 3x retry with exponential backoff"}}
+        GW1{"XOR: Auto-approve threshold?"}
+        T3["T-03: Authoritative Strategy/Rules DTI scoring"]
+        T4["T-04: Maker-Checker approval gate"]
+        T5["T-05: ScheduleFactory dynamic amortization"]
+    end
+
+    subgraph L4["Branch Underwriter & Risk / Credit Committee"]
+        CHECK["Checker review with maker_id != checker_id (403 SoD block)"]
+        COMM["Committee escalation for grey-zone / high-value loans"]
+    end
+
+    subgraph L5["Finance / Treasury"]
+        FT1["Disburse approved loan & persist amortization schedule"]
+        RC1["Automated same-day repayment reconciliation"]
+        GW2{"XOR: Schedule match?"}
+        GW3{"AND: Close recon batch"}
+        DISC["Discrepancy flagged for Treasury review"]
+    end
+
+    subgraph L6["Central Bank Regulator (Audit)"]
+        AL["tbl_audit_logs: SHA-256 hash-chained immutable ledger"]
+        EXP["GET /api/v1/mfi/audit/export (CSV / JSON / PDF)"]
+    end
+
+    RB1 --> FCO1 --> FCO2 --> FCO4
+    FCO4 --> SG1
+    TMR1 -.->|"10-day stale queue"| SG1
+    SG1 --> ERR1
+    ERR1 -->|"retry sync"| SG1
+    SG1 --> T3 --> GW1
+    GW1 -->|"Below threshold: auto-approve"| T4
+    GW1 -->|"Grey zone / high value"| CHECK
+    CHECK --> COMM
+    CHECK -->|"403 SoD violation"| ERR1
+    COMM --> T4
+    T4 --> T5 --> FT1 --> RB2
+    T5 --> RB3
+    FT1 --> FCO3 --> RC1
+    RC1 --> GW2
+    GW2 -->|"Matched"| GW3
+    GW2 -->|"Discrepancy"| DISC --> GW3
+    GW3 -->|"Recon closed"| AL
+    T3 --> AL
+    T4 --> AL
+    FT1 --> AL
+    RC1 --> AL
+    AL --> EXP
+    EXP -->|"Quarterly regulatory bundle"| RB3
+
+    classDef greenGate fill:#e3f6e8,stroke:#1e8449,stroke-width:2.5px,color:#14532d;
+    class GW1,GW2,GW3 greenGate;
+    classDef timer fill:#fff4d6,stroke:#b7791f,stroke-width:2px,color:#5c3d00;
+    class TMR1 timer;
+    classDef error fill:#fde2e1,stroke:#c0392b,stroke-width:2px,color:#7b1d16;
+    class ERR1 error;
+    classDef audit fill:#e8f0fe,stroke:#2b6cb0,stroke-width:1.5px,color:#1a365d;
+    class AL,EXP audit;
