@@ -1,9 +1,9 @@
 # Living RTM Weekly Gate Review Logs (Sprints 1–8)
 
-**Project:** Topic Card 06 — Microfinance Loan System (MFI)  
-**Method:** Hybrid RUP + Weekly Agile Sprints; Living RTM at `rtm/living_rtm.csv`  
-**Gate Protocol:** 3-3-3-1 (10-minute fixed agenda)  
-**Gate Master / Facilitator:** M6 (UX, Prototype & QA/RTM Lead)  
+**Project:** Topic Card 06 — Microfinance Loan System (MFI)
+**Method:** Hybrid RUP + Weekly Agile Sprints; Living RTM at `rtm/living_rtm.csv`
+**Gate Protocol:** 3-3-3-1 (10-minute fixed agenda)
+**Gate Master / Facilitator:** M6 (UX, Prototype & QA/RTM Lead)
 **Core Team:** M1 Lead Systems Analyst · M2 Business Process Architect · M3 UML & Behavioral Modeler · M4 Data & API Integration Engineer · M5 Solutions, Security & Cloud Architect · M6 UX, Prototype & QA/RTM Lead
 
 ## 3-3-3-1 Gate Protocol Reference
@@ -32,8 +32,8 @@
 
 ## Sprint 1 — Week 1 — Phase 1: Inception
 
-**Gate:** Weekly Gate 1 — RTM Seed & Scope Check  
-**Deliverables:** D1 Problem Statement & Rich Picture; D2 Stakeholder Power-Interest Matrix  
+**Gate:** Weekly Gate 1 — RTM Seed & Scope Check
+**Deliverables:** D1 Problem Statement & Rich Picture; D2 Stakeholder Power-Interest Matrix
 **Chair:** M6 · **Attendees:** M1, M2, M3, M4, M5, M6
 
 | Time | Focus | Lead | Log & Required Output |
@@ -43,15 +43,15 @@
 | **Min 6–9** | Blocker & Architecture Decision | M5 + Team | Blocker: offline sync conflict semantics were undefined. **Decision:** append-only local event log with client UUID idempotency keys and SHA-256 payload hashes; server rejects mismatched replay hashes with HTTP 409. Owner: M4. Edge storage baseline fixed as SQLCipher AES-256 at rest. |
 | **Min 9–10** | Next-Sprint DoR | M6 | Locked Sprint 2 DoR: IEEE-style SRS v1.0 with measurable FR/NFR and MoSCoW; As-Is and To-Be BPMN with pools/lanes, XOR auto-approve vs. committee escalation, AND reconciliation close, 10-day Timer, and 3x Retry boundary events. Commitments signed by M1 and M2. |
 
-**Gate Outcome:** **PASS** — RTM seed approved; no scope gaps.  
+**Gate Outcome:** **PASS** — RTM seed approved; no scope gaps.
 **Action Items:** Offline WebP/SHA-256 separation wording (M4, before Gate 2); sync conflict decision reflected in SRS and BPMN (M1/M2, before Gate 2).
 
 ---
 
 ## Sprint 2 — Week 2 — Phase 1: Inception (Phase Gate 1)
 
-**Gate:** Weekly Gate 2 / **Phase Gate 1 — Inception Sign-Off**  
-**Deliverables:** D3 IEEE-style SRS; D4 As-Is & To-Be BPMN  
+**Gate:** Weekly Gate 2 / **Phase Gate 1 — Inception Sign-Off**
+**Deliverables:** D3 IEEE-style SRS; D4 As-Is & To-Be BPMN
 **Chair:** M6 · **Attendees:** M1, M2, M3, M4, M5, M6
 
 | Time | Focus | Lead | Log & Required Output |
@@ -61,15 +61,15 @@
 | **Min 6–9** | Blocker & Architecture Decision | M5 + Team | Blocker: DTI threshold drift across branches. **Decision:** scoring rules are versioned Strategy/Rules configurations, never hardcoded; every score persists the exact `rule_version`. Hard ceiling breaches return HTTP 422. Owner: M4/M5. |
 | **Min 9–10** | Next-Sprint DoR | M6 | Locked Sprint 3 DoR: fully dressed Use Cases UC-01..UC-04 with pre/post-conditions and offline sync exceptions; UML Class Diagram with association/aggregation/composition and `ScoringStrategy` interface plus `GroupGuarantee`, `CollateralAsset`, `AmortizationSchedule`. Commitments signed by M3. |
 
-**Gate Outcome:** **PASS — Phase Gate 1 closed.** D1–D4 signed off; Living RTM seeded and BPMN-aligned.  
+**Gate Outcome:** **PASS — Phase Gate 1 closed.** D1–D4 signed off; Living RTM seeded and BPMN-aligned.
 **Action Items:** Finalize SRS NFR-01..NFR-06 measurable targets in Master Spec (M1, before Gate 3); BPMN lint check in CI (M2/M6, before Gate 3).
 
 ---
 
 ## Sprint 3 — Week 3 — Phase 2: Elaboration
 
-**Gate:** Weekly Gate 3 — Domain & Use Case Check  
-**Deliverables:** D5 Extended Use Case Specifications; D6 UML Class Diagram  
+**Gate:** Weekly Gate 3 — Domain & Use Case Check
+**Deliverables:** D5 Extended Use Case Specifications; D6 UML Class Diagram
 **Chair:** M6 · **Attendees:** M1, M2, M3, M4, M5, M6
 
 | Time | Focus | Lead | Log & Required Output |
@@ -79,15 +79,15 @@
 | **Min 6–9** | Blocker & Architecture Decision | M5 + Team | Blocker: how edge pre-qualification aligns with authoritative central scoring. **Decision:** edge computes provisional DTI locally while offline; central engine is authoritative on sync, pins `rule_version`, and persists score in `tbl_credit_scores`. Owner: M5. |
 | **Min 9–10** | Next-Sprint DoR | M6 | Locked Sprint 4 DoR: behavioral UML suite — `diagrams/mermaid/seq_offline_sync.mmd`, `diagrams/mermaid/state_loan_lifecycle.mmd`, `diagrams/mermaid/activity_repayment_recon.mmd`; normalized 3NF/BCNF ERD with all 12 tables and Data Dictionary; verify SQL constraints for SoD (`maker_id <> checker_id`) and hashes. Commitments signed by M3 and M4. |
 
-**Gate Outcome:** **PASS** — Use case and class models approved; Strategy pattern boundary confirmed.  
+**Gate Outcome:** **PASS** — Use case and class models approved; Strategy pattern boundary confirmed.
 **Action Items:** Add state-machine guard labels for SoD and 403 path (M3, before Gate 4); draft 12-table ERD naming freeze (M4, before Gate 4).
 
 ---
 
 ## Sprint 4 — Week 4 — Phase 2: Elaboration (Phase Gate 2)
 
-**Gate:** Weekly Gate 4 / **Phase Gate 2 — Elaboration Sign-Off**  
-**Deliverables:** D7 Behavioral UML Suite (Sequence, Activity, State-Machine); D8 Normalized 3NF/BCNF ERD & Data Dictionary  
+**Gate:** Weekly Gate 4 / **Phase Gate 2 — Elaboration Sign-Off**
+**Deliverables:** D7 Behavioral UML Suite (Sequence, Activity, State-Machine); D8 Normalized 3NF/BCNF ERD & Data Dictionary
 **Chair:** M6 · **Attendees:** M1, M2, M3, M4, M5, M6
 
 | Time | Focus | Lead | Log & Required Output |
@@ -97,15 +97,15 @@
 | **Min 6–9** | Blocker & Architecture Decision | M5 + Team | Blocker: collateral media bloat versus 3NF integrity. **Decision:** collateral photos capped at <= 500 KB WebP in S3-compatible object storage; `tbl_collateral_assets` stores only `webp_uri` and `sha256_hash`; 15-minute signed URLs only. Owner: M4. |
 | **Min 9–10** | Next-Sprint DoR | M6 | Locked Sprint 5 DoR: edge-sync + modular backend architecture and component diagram; GoF Strategy, Observer, Factory, Command/Outbox justifications; OpenAPI 3.0.3 contract `specs/openapi/mfi_api_v1.yaml` covering all MFI sync, underwriting, loan, repayment, audit, and dashboard endpoints with error contracts 400/401/403/409/422/503. Commitments signed by M4 and M5. |
 
-**Gate Outcome:** **PASS — Phase Gate 2 closed.** 3NF/BCNF normalization check passed; state-machine SoD guards verified.  
+**Gate Outcome:** **PASS — Phase Gate 2 closed.** 3NF/BCNF normalization check passed; state-machine SoD guards verified.
 **Action Items:** Add automated table-name validation to RTM verifier (M6/M4, before Gate 5); ensure `tbl_approval_logs` Ed25519 signature column documented (M4, before Gate 5).
 
 ---
 
 ## Sprint 5 — Week 5 — Phase 3: Construction
 
-**Gate:** Weekly Gate 5 — Sync & Pattern Check  
-**Deliverables:** D9 System Architecture & Component Diagram; D10 Design Patterns Justification; D11 API Specification (REST/OpenAPI 3.0.3)  
+**Gate:** Weekly Gate 5 — Sync & Pattern Check
+**Deliverables:** D9 System Architecture & Component Diagram; D10 Design Patterns Justification; D11 API Specification (REST/OpenAPI 3.0.3)
 **Chair:** M6 · **Attendees:** M1, M2, M3, M4, M5, M6
 
 | Time | Focus | Lead | Log & Required Output |
@@ -115,15 +115,15 @@
 | **Min 6–9** | Blocker & Architecture Decision | M5 + Team | Blocker: duplicate event replay with divergent payload. **Decision:** `POST /api/v1/mfi/sync/events` deduplicates on client UUID and compares SHA-256 payload hash; same key + same hash returns idempotent 200/202 with `duplicate_count`, same key + different hash returns 409 Conflict. Owner: M4. |
 | **Min 9–10** | Next-Sprint DoR | M6 | Locked Sprint 6 DoR: STRIDE threat model and RBAC matrix mapped to RTM `security_control` values CTRL-01..CTRL-12; hash-chained audit ledger specification; cloud deployment diagram with load balancer, multi-AZ PostgreSQL failover, object storage, autoscaling sync gateway; 503 failover/backpressure behavior documented. Commitments signed by M5. |
 
-**Gate Outcome:** **PASS** — OpenAPI contract linted and RTM API column complete.  
+**Gate Outcome:** **PASS** — OpenAPI contract linted and RTM API column complete.
 **Action Items:** Add `X-Device-Signature` requirement to read endpoints in spec and RTM evidence (M4/M5, before Gate 6); prepare test matrix TC-01..TC-10 for Sprint 6/7 (M6, before Gate 6).
 
 ---
 
 ## Sprint 6 — Week 6 — Phase 3: Construction (Phase Gate 3)
 
-**Gate:** Weekly Gate 6 / **Phase Gate 3 — Construction Sign-Off**  
-**Deliverables:** D12 Security & Threat Model (RBAC, Encryption, Audit); D13 Cloud Deployment Diagram  
+**Gate:** Weekly Gate 6 / **Phase Gate 3 — Construction Sign-Off**
+**Deliverables:** D12 Security & Threat Model (RBAC, Encryption, Audit); D13 Cloud Deployment Diagram
 **Chair:** M6 · **Attendees:** M1, M2, M3, M4, M5, M6
 
 | Time | Focus | Lead | Log & Required Output |
@@ -133,15 +133,15 @@
 | **Min 6–9** | Blocker & Architecture Decision | M5 + Team | Blocker: offline Maker cannot co-sign Checker approval. **Decision:** deferred cryptographic SoD — Field Credit Officer signs locally with Ed25519 device key as Maker; Branch Underwriter or Risk & Credit Committee member co-signs online as Checker; server verifies `maker_id != checker_id` and returns 403 on violation. Owner: M5. Central Bank audit export supports JSON/CSV/PDF. |
 | **Min 9–10** | Next-Sprint DoR | M6 | Locked Sprint 7 DoR: Master Spec D14 compiled with 100% RTM traceability; clickable prototype D15 running "MFI Loan in 3 Acts" against mocked OpenAPI backend; TC-01..TC-10 assigned in `test_id` column; `rtm/verify_rtm.py` green. Commitments signed by M6 and M4. |
 
-**Gate Outcome:** **PASS — Phase Gate 3 closed.** D9–D13 signed off; STRIDE mitigations mapped to RTM security controls.  
+**Gate Outcome:** **PASS — Phase Gate 3 closed.** D9–D13 signed off; STRIDE mitigations mapped to RTM security controls.
 **Action Items:** Finalize TC-01..TC-10 mapping in `living_rtm.csv` (M6, before Gate 7); record backup demo video (M6, before Gate 8).
 
 ---
 
 ## Sprint 7 — Week 7 — Phase 4: Transition
 
-**Gate:** Weekly Gate 7 — Dry-Run Demo & RTM Audit  
-**Deliverables:** D14 Final Master System Specification Document; D15 Interactive Prototype / Live Hybrid Demo ("MFI Loan in 3 Acts")  
+**Gate:** Weekly Gate 7 — Dry-Run Demo & RTM Audit
+**Deliverables:** D14 Final Master System Specification Document; D15 Interactive Prototype / Live Hybrid Demo ("MFI Loan in 3 Acts")
 **Chair:** M6 · **Attendees:** M1, M2, M3, M4, M5, M6
 
 | Time | Focus | Lead | Log & Required Output |
@@ -151,15 +151,15 @@
 | **Min 6–9** | Blocker & Architecture Decision | M5 + Team | Blocker: prototype resilience during live defense if network fails. **Decision:** run local mocked OpenAPI backend; include recorded backup demo video; simulate 503 ledger failover with `Retry-After` and local queue replay behavior. Owner: M6. |
 | **Min 9–10** | Next-Sprint DoR | M6 | Locked Sprint 8 DoR: D16 14-slide deck applying Zoom-In Rule; two timed dry-runs targeting 14:30 with 0:30 buffer; six-speaker handoff rehearsed; Q&A defense sheet with top 5 prompts; final RTM evidence packet ready. Commitments signed by all members. |
 
-**Gate Outcome:** **PASS** — D14/D15 verified; 100% RTM traceability confirmed at Gate 7.  
+**Gate Outcome:** **PASS** — D14/D15 verified; 100% RTM traceability confirmed at Gate 7.
 **Action Items:** Complete second timed rehearsal (All, before Gate 8); package final verification output with D16 (M6, before Gate 8).
 
 ---
 
 ## Sprint 8 — Week 8 — Phase 4: Transition (Phase Gate 4)
 
-**Gate:** Weekly Gate 8 / **Phase Gate 4 — Final Defense & Q&A Sign-Off**  
-**Deliverables:** D16 15-Minute Executive Presentation Deck  
+**Gate:** Weekly Gate 8 / **Phase Gate 4 — Final Defense & Q&A Sign-Off**
+**Deliverables:** D16 15-Minute Executive Presentation Deck
 **Chair:** M6 · **Attendees:** M1, M2, M3, M4, M5, M6
 
 | Time | Focus | Lead | Log & Required Output |
@@ -169,7 +169,7 @@
 | **Min 6–9** | Blocker & Architecture Decision | M5 + Team | Blocker: Q&A risk on deferred Maker-Checker SoD and collateral storage. **Decision:** keep response script anchored to evidence — Ed25519 Maker signature + online Checker co-sign with `maker_id != checker_id`; WebP <= 500 KB in object storage with URI + SHA-256 in 3NF `tbl_collateral_assets`; replay idempotency proven by UUID + SHA-256 hash. No architecture changes. Owner: M5/M6. |
 | **Min 9–10** | Next-Sprint DoR / Closure | M6 | No next sprint. Signed project closure: all D1–D16 accepted, Phase Gates 1–4 closed, Living RTM archived as single source of truth, final verification output retained with presentation materials. Post-defense handoff: archive repo evidence pack and backup recording. Owner: M6. |
 
-**Gate Outcome:** **PASS — Phase Gate 4 closed.** D14–D16 signed off; final 14:30 rehearsal passed; 100% RTM closure verified.  
+**Gate Outcome:** **PASS — Phase Gate 4 closed.** D14–D16 signed off; final 14:30 rehearsal passed; 100% RTM closure verified.
 **Action Items:** Archive final evidence pack and backup recording (M6, project close); no open technical defects or RTM gaps.
 
 ---
