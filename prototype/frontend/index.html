@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MFI Rural Credit &amp; Offline-First Operations Console</title>
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/app.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main workspace</a>
+
+  <header class="topbar" role="banner">
+    <div class="topbar-inner">
+      <div class="brand-block">
+        <span class="brand-eyebrow">Topic Card 06 &middot; Inclusive Finance Operations</span>
+        <h1 class="brand-title">MFI Offline-First Field &amp; Underwriting Ledger</h1>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="control-group">
+          <label class="control-label" for="role-select">Active Role (Maker / Checker)</label>
+          <select id="role-select" class="role-select" aria-describedby="active-user-badge">
+            <option value="Field Credit Officer">Field Credit Officer (usr-fco-01)</option>
+            <option value="Branch Underwriter">Branch Underwriter (usr-uw-02)</option>
+            <option value="Risk &amp; Credit Committee">Risk &amp; Credit Committee (usr-rcc-03)</option>
+            <option value="Finance / Treasury">Finance / Treasury (usr-fin-04)</option>
+            <option value="Central Bank Auditor">Central Bank Auditor (usr-aud-05)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Network Mode</span>
+          <button
+            type="button"
+            id="network-toggle-btn"
+            class="network-toggle-btn"
+            data-mode="offline"
+            aria-pressed="true"
+          >
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="network-mode-label">Offline Mode (Edge Queue)</span>
+          </button>
+        </div>
+
+        <div class="outbox-pill" aria-live="polite" id="outbox-badge">
+          Outbox: <span class="num" id="outbox-pending-count">0</span> pending
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="tour-bar" aria-label="MFI Loan in 3 Acts Guided Tour">
+    <div class="tour-inner">
+      <div class="tour-header">
+        <span class="tour-heading">Guided Demo: MFI Loan in 3 Acts</span>
+        <span class="tour-hint" id="active-user-badge">Acting as: Field Credit Officer (usr-fco-01)</span>
+      </div>
+      <div class="tour-steps" role="list">
+        <button type="button" class="tour-step-btn" data-act="1" data-target-view="view-field" aria-current="step">
+          <span class="step-num" aria-hidden="true">1</span>
+          <span class="step-text">
+            <span class="step-title">Act 1: Field Edge &amp; Idempotent Sync</span>
+            <span class="step-sub">Offline KYC, 4/3 group quorum, WebP &le;500 KB + SHA-256, 10x replay</span>
+          </span>
+        </button>
+        <button type="button" class="tour-step-btn" data-act="2" data-target-view="view-underwriting">
+          <span class="step-num" aria-hidden="true">2</span>
+          <span class="step-text">
+            <span class="step-title">Act 2: Strategy DTI &amp; Maker-Checker SoD</span>
+            <span class="step-sub">Hot-swap strategy, 403 same-Maker block, Checker approve &amp; disburse</span>
+          </span>
+        </button>
+        <button type="button" class="tour-step-btn" data-act="3" data-target-view="view-repayment">
+          <span class="step-num" aria-hidden="true">3</span>
+          <span class="step-text">
+            <span class="step-title">Act 3: Repayment Recon &amp; Audit Chain</span>
+            <span class="step-sub">Capture repayment, auto-reconcile batch, verify &amp; tamper-test ledger</span>
+          </span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <nav class="view-nav" aria-label="Primary Workspace Views">
+    <div class="view-nav-inner" role="tablist">
+      <button type="button" class="nav-tab" role="tab" id="tab-field" aria-selected="true" aria-controls="view-field" data-view="view-field">
+        1. Field Edge
+      </button>
+      <button type="button" class="nav-tab" role="tab" id="tab-underwriting" aria-selected="false" aria-controls="view-underwriting" data-view="view-underwriting">
+        2. Underwriting &amp; Maker-Checker
+      </button>
+      <button type="button" class="nav-tab" role="tab" id="tab-repayment" aria-selected="false" aria-controls="view-repayment" data-view="view-repayment">
+        3. Repayment &amp; Auto-Recon
+      </button>
+      <button type="button" class="nav-tab" role="tab" id="tab-audit" aria-selected="false" aria-controls="view-audit" data-view="view-audit">
+        4. Central Bank Audit
+      </button>
+    </div>
+  </nav>
+
+  <main id="main-content" class="main-content" tabindex="-1">
+    <div id="live-status-region" class="live-banner-region" aria-live="polite" aria-atomic="true"></div>
+    <div id="live-alert-region" class="live-banner-region" role="alert" aria-live="assertive" aria-atomic="true"></div>
+
+    <!-- ===================================================================
+         VIEW 1: FIELD EDGE (KYC, Group Quorum, WebP + SHA-256, Outbox Sync)
+         =================================================================== -->
+    <section id="view-field" class="view-panel" role="tabpanel" aria-labelledby="tab-field">
+      <div class="view-header">
+        <div>
+          <h2 class="view-title">Field Edge Origination &amp; Offline Outbox</h2>
+          <p class="view-subtitle">Capture borrower KYC, solidarity group consent, and compressed WebP collateral proof offline with Ed25519 device signing.</p>
+        </div>
+        <div class="inline-actions">
+          <span class="badge badge-neutral" id="edge-prequal-badge" data-tabular="true">Edge DTI Pre-Qual: 0.0% (Pending)</span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Borrower KYC &amp; Loan Application</h3>
+            <span class="badge badge-neutral" id="group-quorum-badge" data-tabular="true">Quorum: 4 / 3 (Met)</span>
+          </div>
+          <div class="card-body">
+            <form id="kyc-form" novalidate>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="kyc-full-name">Borrower Full Name</label>
+                  <input id="kyc-full-name" name="fullName" type="text" value="Sophea Chan" required />
+                </div>
+
+                <div class="field">
+                  <label for="kyc-national-id">National ID / Village Registry</label>
+                  <input id="kyc-national-id" name="nationalId" type="text" value="KH-0842-9910" required />
+                </div>
+
+                <div class="field">
+                  <label for="kyc-village">Commune / District</label>
+                  <input id="kyc-village" name="village" type="text" value="Prey Kabbas, Takeo" required />
+                </div>
+
+                <div class="field">
+                  <label for="kyc-group-select">Solidarity Group (Joint Guarantee)</label>
+                  <select id="kyc-group-select" name="groupId">
+                    <option value="GRP-KAMPONG-01" data-members="4" data-min="3">GRP-KAMPONG-01 &mdash; Kampong Cham Rice Co-op (4/3 quorum)</option>
+                    <option value="GRP-TAKEO-02" data-members="2" data-min="3">GRP-TAKEO-02 &mdash; Takeo Weavers Circle (2/3 quorum short)</option>
+                    <option value="GRP-BATTAMBANG-03" data-members="5" data-min="3">GRP-BATTAMBANG-03 &mdash; Battambang Growers (5/3 quorum)</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="kyc-monthly-income">Monthly Net Income (USD)</label>
+                  <input id="kyc-monthly-income" name="monthlyIncome" type="number" min="1" step="10" value="420" required />
+                </div>
+
+                <div class="field">
+                  <label for="kyc-monthly-debt">Existing Monthly Debt (USD)</label>
+                  <input id="kyc-monthly-debt" name="monthlyDebt" type="number" min="0" step="5" value="45" required />
+                </div>
+
+                <div class="field">
+                  <label for="kyc-loan-amount">Requested Loan Principal (USD)</label>
+                  <input id="kyc-loan-amount" name="loanAmount" type="number" min="50" step="50" value="1200" required />
+                </div>
+
+                <div class="field">
+                  <label for="kyc-term-months">Term (Months)</label>
+                  <select id="kyc-term-months" name="termMonths">
+                    <option value="6">6 Months</option>
+                    <option value="12" selected>12 Months</option>
+                    <option value="18">18 Months</option>
+                    <option value="24">24 Months</option>
+                  </select>
+                </div>
+
+                <div class="field full">
+                  <label for="kyc-purpose">Loan Purpose</label>
+                  <input id="kyc-purpose" name="purpose" type="text" value="Irrigated rice seed &amp; solar water pump" required />
+                </div>
+
+                <div class="field full">
+                  <label for="collateral-photo-input">Collateral Photo (Compressed to WebP &le; 500 KB + SHA-256)</label>
+                  <div class="inline-actions">
+                    <input id="collateral-photo-input" type="file" accept="image/*" />
+                    <button type="button" id="generate-sample-photo-btn" class="btn btn-secondary btn-sm">
+                      Generate Sample Collateral Photo
+                    </button>
+                  </div>
+                  <div class="photo-meta-box" id="photo-meta-box">
+                    <img id="collateral-preview" class="photo-thumb" alt="Compressed collateral preview" />
+                    <div class="photo-stats">
+                      <div>
+                        <strong>WebP Size:</strong>
+                        <span class="num" id="photo-size-readout">No photo processed yet</span>
+                      </div>
+                      <div>
+                        <strong>SHA-256:</strong>
+                        <span class="mono-hash" id="photo-sha256-readout">&mdash;</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="inline-actions" style="margin-top: 1rem;">
+                <button type="submit" id="submit-kyc-btn" class="btn btn-primary">
+                  Queue / Submit Loan Application
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div class="stack">
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">Append-Only Offline Outbox</h3>
+              <div class="inline-actions">
+                <button type="button" id="sync-queue-btn" class="btn btn-emerald btn-sm">Sync Queue Now</button>
+                <button type="button" id="replay-sync-btn" class="btn btn-amber btn-sm">Replay Same Sync 10x</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="metric-strip">
+                <div class="metric-box">
+                  <div class="metric-label">Pending Events</div>
+                  <div class="metric-value num" id="metric-pending-events">0</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-label">Synced Events</div>
+                  <div class="metric-value num" id="metric-synced-events">0</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-label">10x Replay Duplicates</div>
+                  <div class="metric-value num" id="metric-replay-dupes">0</div>
+                </div>
+              </div>
+
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Event</th>
+                      <th>Idempotency Key</th>
+                      <th>Payload / Photo Hash</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="outbox-table-body">
+                    <tr><td colspan="4" class="empty-cell">No offline events queued yet.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         VIEW 2: UNDERWRITING & MAKER-CHECKER
+         =================================================================== -->
+    <section id="view-underwriting" class="view-panel" role="tabpanel" aria-labelledby="tab-underwriting" hidden>
+      <div class="view-header">
+        <div>
+          <h2 class="view-title">Underwriting Strategy &amp; Maker-Checker SoD</h2>
+          <p class="view-subtitle">Hot-swap scoring strategies without deployment, enforce Maker != Checker Segregation of Duties, and disburse dynamic schedules.</p>
+        </div>
+        <span class="badge badge-neutral" id="active-strategy-badge">Active Strategy: StandardDTI (v1.0)</span>
+      </div>
+
+      <div class="stack">
+        <div class="grid-equal">
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">1. Scoring Strategy Hot-Swap</h3>
+            </div>
+            <div class="card-body">
+              <div class="field">
+                <label for="strategy-select">Active Credit Scoring Strategy</label>
+                <div class="inline-actions">
+                  <select id="strategy-select">
+                    <option value="StandardDTI">StandardDTI &mdash; Pure Income-to-Debt Ratio (&le; 40%)</option>
+                    <option value="GroupGuaranteeDTI">GroupGuaranteeDTI &mdash; Solidarity Quorum Bonus (&le; 48%)</option>
+                    <option value="SeasonalCashFlowDTI">SeasonalCashFlowDTI &mdash; Harvest Cash-Flow Adjusted (&le; 52%)</option>
+                  </select>
+                  <button type="button" id="apply-strategy-btn" class="btn btn-primary btn-sm">Activate Strategy</button>
+                </div>
+                <span class="field-hint" id="strategy-description-hint">PUT /api/v1/mfi/strategies/active &mdash; pins rule version ID to every underwriting decision.</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">2. Disbursement &amp; Amortization Engine</h3>
+            </div>
+            <div class="card-body">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="disburse-loan-select">Approved Loan</label>
+                  <select id="disburse-loan-select"></select>
+                </div>
+                <div class="field">
+                  <label for="amort-type-select">Amortization Schedule Type</label>
+                  <select id="amort-type-select">
+                    <option value="declining">Declining Balance (Reducing Interest)</option>
+                    <option value="flat">Flat Rate (Equal Installments)</option>
+                    <option value="seasonal">Seasonal Harvest Balloon</option>
+                  </select>
+                </div>
+              </div>
+              <div class="inline-actions" style="margin-top: 0.75rem;">
+                <button type="button" id="disburse-loan-btn" class="btn btn-emerald btn-sm">Disburse &amp; Generate Schedule</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Loan Approval Queue (Maker-Checker SoD Enforced)</h3>
+            <button type="button" id="refresh-loans-btn" class="btn btn-secondary btn-sm">Refresh Queue</button>
+          </div>
+          <div class="card-body">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Loan ID</th>
+                    <th>Borrower &amp; Group</th>
+                    <th class="num">Principal</th>
+                    <th class="num">Auth DTI %</th>
+                    <th>Maker ID</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="loan-queue-body">
+                  <tr><td colspan="7" class="empty-cell">Loading loans...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Dynamic Amortization Schedule</h3>
+            <span class="badge badge-neutral num" id="schedule-summary-badge">No loan disbursed yet</span>
+          </div>
+          <div class="card-body">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="num">#</th>
+                    <th>Due Date</th>
+                    <th class="num">Principal (USD)</th>
+                    <th class="num">Interest (USD)</th>
+                    <th class="num">Total Payment (USD)</th>
+                    <th class="num">Remaining Balance (USD)</th>
+                  </tr>
+                </thead>
+                <tbody id="amortization-table-body">
+                  <tr><td colspan="6" class="empty-cell">Approve and disburse a loan to inspect its dynamic amortization schedule.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         VIEW 3: REPAYMENT & AUTO-RECON
+         =================================================================== -->
+    <section id="view-repayment" class="view-panel" role="tabpanel" aria-labelledby="tab-repayment" hidden>
+      <div class="view-header">
+        <div>
+          <h2 class="view-title">Field Repayment Capture &amp; Auto-Reconciliation</h2>
+          <p class="view-subtitle">Record field repayments offline or online and run automated batch matching against active amortization schedules.</p>
+        </div>
+        <button type="button" id="run-recon-btn" class="btn btn-primary">Run Auto-Reconcile Batch</button>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Capture Field Repayment</h3>
+          </div>
+          <div class="card-body">
+            <form id="repayment-form" novalidate>
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="repay-loan-select">Active Disbursed Loan</label>
+                  <select id="repay-loan-select" required></select>
+                </div>
+
+                <div class="field">
+                  <label for="repay-installment-num">Installment #</label>
+                  <input id="repay-installment-num" type="number" min="1" value="1" required />
+                </div>
+
+                <div class="field">
+                  <label for="repay-amount">Amount Collected (USD)</label>
+                  <input id="repay-amount" type="number" min="0.01" step="0.01" value="108.33" required />
+                </div>
+
+                <div class="field">
+                  <label for="repay-method">Collection Channel</label>
+                  <select id="repay-method">
+                    <option value="CASH_FIELD">Cash &mdash; Field Receipt</option>
+                    <option value="MOBILE_MONEY">Mobile Money Agent</option>
+                    <option value="BANK_TRANSFER">Branch Deposit</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="repay-receipt">Field Receipt Ref</label>
+                  <input id="repay-receipt" type="text" value="RCPT-2026-001" required />
+                </div>
+              </div>
+
+              <div class="inline-actions" style="margin-top: 1rem;">
+                <button type="submit" class="btn btn-emerald">Capture Repayment</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Updated Loan Balances</h3>
+          </div>
+          <div class="card-body">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Loan ID</th>
+                    <th>Borrower</th>
+                    <th class="num">Disbursed</th>
+                    <th class="num">Paid</th>
+                    <th class="num">Remaining</th>
+                  </tr>
+                </thead>
+                <tbody id="loan-balances-body">
+                  <tr><td colspan="5" class="empty-cell">No active disbursed loans.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top: 1.25rem;">
+        <div class="card-header">
+          <h3 class="card-title">Auto-Reconciliation Batches (Matched vs Discrepancy)</h3>
+        </div>
+        <div class="card-body">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Batch / Receipt</th>
+                  <th>Loan ID</th>
+                  <th class="num">Expected (USD)</th>
+                  <th class="num">Received (USD)</th>
+                  <th class="num">Variance (USD)</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="recon-batches-body">
+                <tr><td colspan="6" class="empty-cell">Capture a repayment and click Run Auto-Reconcile Batch.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         VIEW 4: CENTRAL BANK AUDIT
+         =================================================================== -->
+    <section id="view-audit" class="view-panel" role="tabpanel" aria-labelledby="tab-audit" hidden>
+      <div class="view-header">
+        <div>
+          <h2 class="view-title">Central Bank Hash-Chained Audit Ledger</h2>
+          <p class="view-subtitle">Append-only <code>tbl_audit_logs</code> with SHA-256 cryptographic chaining, tamper detection, and regulatory export.</p>
+        </div>
+        <div class="inline-actions">
+          <button type="button" id="verify-chain-btn" class="btn btn-emerald">Verify Hash Chain</button>
+          <button type="button" id="tamper-btn" class="btn btn-crimson">Simulate Tamper Attack</button>
+          <button type="button" id="restore-demo-btn" class="btn btn-secondary">Restore Clean Demo</button>
+          <button type="button" id="export-csv-btn" class="btn btn-secondary">Export CSV</button>
+          <button type="button" id="export-json-btn" class="btn btn-secondary">Export JSON</button>
+        </div>
+      </div>
+
+      <div id="audit-chain-status-box" class="alert-banner info" role="status">
+        <span>Click <strong>Verify Hash Chain</strong> to validate cryptographic continuity across all ledger rows.</span>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">tbl_audit_logs (Immutable Hash Chain)</h3>
+          <span class="badge badge-neutral num" id="audit-row-count">0 records</span>
+        </div>
+        <div class="card-body">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th class="num">Seq</th>
+                  <th>Timestamp</th>
+                  <th>Actor &amp; Role</th>
+                  <th>Action</th>
+                  <th>Entity</th>
+                  <th>Prev Hash</th>
+                  <th>Record Hash</th>
+                  <th>Integrity</th>
+                </tr>
+              </thead>
+              <tbody id="audit-logs-body">
+                <tr><td colspan="8" class="empty-cell">No audit logs loaded.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="./js/offline-db.js"></script>
+  <script src="./js/api.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

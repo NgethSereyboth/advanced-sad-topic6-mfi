@@ -1,0 +1,74 @@
+/* ==========================================================================
+   Editorial Inclusive-Finance Design Tokens (Topic 06 MFI)
+   WCAG 2.1 AA Contrast Verified
+   ========================================================================== */
+
+:root {
+  /* Core Surfaces */
+  --bg-page: #F7F5F0;          /* Warm Stone / Parchment */
+  --bg-surface: #FFFFFF;       /* Crisp Paper Card */
+  --bg-subtle: #EFECE4;        /* Recessed Ledger Header / Table Stripe */
+  --bg-inset: #E6E2D8;         /* Input / Badge Well */
+
+  /* Ink & Typography */
+  --ink-primary: #172121;      /* Crisp Ink (15.4:1 on #F7F5F0) */
+  --ink-secondary: #3D4B4B;    /* Secondary Copy (8.9:1 on #F7F5F0) */
+  --ink-muted: #586666;        /* Captions / Metadata (5.7:1 on #F7F5F0) */
+  --ink-inverse: #F7F5F0;      /* Light text on Forest/Dark */
+
+  /* Brand & Semantic Accents */
+  --brand-primary: #0F3D3E;    /* Deep Forest / Teal-Slate */
+  --brand-primary-hover: #0A2C2D;
+  --brand-tint: #E3EFEF;       /* Soft Teal Wash */
+
+  --accent-amber: #C26D1F;     /* Terracotta / Amber (Warning / Offline) */
+  --accent-amber-bg: #FDF3E7;
+  --accent-amber-ink: #8C4A0E; /* High-contrast AA text on #FDF3E7 */
+
+  --status-emerald: #047857;   /* Emerald (Matched / Verified / Pass) */
+  --status-emerald-bg: #E6F4EF;
+  --status-emerald-ink: #035940;
+
+  --status-crimson: #B91C1C;   /* Crimson (SoD 403 / Tamper / Discrepancy) */
+  --status-crimson-bg: #FCEAEA;
+  --status-crimson-ink: #8E1414;
+
+  /* Borders & Rules */
+  --border-hairline: #D8D3C8;
+  --border-strong: #9CA8A8;
+  --border-focus: #0F3D3E;
+
+  /* Typography */
+  --font-sans: "IBM Plex Sans", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Newsreader", "Georgia", serif;
+  --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  /* Type Scale */
+  --text-xs: 0.75rem;    /* 12px */
+  --text-sm: 0.875rem;   /* 14px */
+  --text-base: 1rem;     /* 16px */
+  --text-lg: 1.125rem;   /* 18px */
+  --text-xl: 1.375rem;   /* 22px */
+  --text-2xl: 1.75rem;   /* 28px */
+
+  /* Spacing Scale (4px base) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  /* Radii (restrained editorial corners) */
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  /* Elevation (hairline-first, minimal shadow) */
+  --shadow-card: 0 1px 2px rgba(23, 33, 33, 0.06);
+  --shadow-focus: 0 0 0 3px rgba(15, 61, 62, 0.28);
+
+  /* Layout */
+  --max-width: 1380px;
+}
