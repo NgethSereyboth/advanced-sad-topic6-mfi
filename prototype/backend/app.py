@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import audit as audit_mod
 from . import db
-from .amortization import ScheduleFactory
+from .amortization import ScheduleFactory, monthly_installment_estimate
 from .audit import append_audit, emit_event, now_iso, verify_chain
 from .security import (
     MAX_COLLATERAL_BYTES,
@@ -73,6 +73,15 @@ app = FastAPI(
     ),
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def _no_cache_static_assets(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.endswith((".html", ".js", ".css")):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def get_db_conn():
@@ -2323,6 +2332,1167 @@ def dashboard_stats(request: Request, conn: sqlite3.Connection = Depends(get_db_
         for row in province_rows
     ]
     return stats
+
+
+# ---------------------------------------------------------------------------
+# 12-Step Loan Lifecycle Wizard API (Maker / Checker)
+# ---------------------------------------------------------------------------
+
+def _authority_tier(principal: float) -> str:
+    if principal <= 1500.0:
+        return "Branch Checker (Up to $1,500)"
+    if principal <= 5000.0:
+        return "Senior Credit Checker ($1,501 - $5,000)"
+    return "Credit Committee Checker (Above $5,000)"
+
+
+def _aging_and_provisioning(dpd: int) -> tuple[str, float]:
+    if dpd <= 0:
+        return "Current (0 days)", 1.0
+    if dpd <= 30:
+        return "1-30 Days Past Due", 5.0
+    if dpd <= 60:
+        return "31-60 Days Past Due", 25.0
+    if dpd <= 90:
+        return "61-90 Days Past Due", 50.0
+    return "90+ Days (NPL)", 100.0
+
+
+def _next_borrower_id(conn: sqlite3.Connection) -> str:
+    return _next_sequence_id(conn, "tbl_borrowers", "borrower_id", "BRW-")
+
+
+def _ensure_workflow_row(conn: sqlite3.Connection, loan: sqlite3.Row) -> sqlite3.Row:
+    wf = conn.execute(
+        "SELECT * FROM tbl_loan_workflow WHERE loan_id = ?", (loan["loan_id"],)
+    ).fetchone()
+    if wf is not None:
+        return wf
+    status = str(loan["status"]).lower()
+    mapping = {
+        "draft": (2, 1, "in_progress"),
+        "synced": (3, 2, "in_progress"),
+        "scored": (5, 4, "in_progress"),
+        "pending": (5, 4, "in_progress"),
+        "approved": (6, 5, "in_progress"),
+        "active": (10, 9, "in_progress"),
+        "closed": (12, 12, "closed_released"),
+        "defaulted": (12, 11, "in_progress"),
+        "rejected": (5, 4, "rejected"),
+    }
+    cur_step, comp_step, outcome = mapping.get(status, (2, 1, "in_progress"))
+    approval = conn.execute(
+        "SELECT checker_id FROM tbl_approval_logs WHERE loan_id = ? ORDER BY log_id DESC LIMIT 1",
+        (loan["loan_id"],),
+    ).fetchone()
+    checker_id = approval["checker_id"] if approval else None
+    stamp = now_iso()
+    conn.execute(
+        """
+        INSERT INTO tbl_loan_workflow
+            (loan_id, current_step, completed_step, maker_id, checker_id,
+             outcome, stage_data_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, '{}', ?, ?)
+        """,
+        (
+            loan["loan_id"],
+            cur_step,
+            comp_step,
+            loan["maker_id"] or "USR-MAKER-01",
+            checker_id,
+            outcome,
+            stamp,
+            stamp,
+        ),
+    )
+    return conn.execute(
+        "SELECT * FROM tbl_loan_workflow WHERE loan_id = ?", (loan["loan_id"],)
+    ).fetchone()
+
+
+def _load_lifecycle_loan(conn: sqlite3.Connection, loan_id: str) -> dict[str, Any]:
+    row = conn.execute(
+        """
+        SELECT l.*, b.full_name AS borrower_name, b.national_id AS borrower_national_id,
+               b.phone AS borrower_phone, b.village AS borrower_village,
+               b.district AS borrower_district, b.province AS borrower_province,
+               b.monthly_income AS borrower_monthly_income,
+               b.existing_monthly_debt AS borrower_existing_debt,
+               b.kyc_status AS borrower_kyc_status,
+               g.group_name, s.strategy_name, s.strategy_type, s.rule_version AS strategy_rule_version
+        FROM tbl_loans l
+        JOIN tbl_borrowers b ON b.borrower_id = l.borrower_id
+        LEFT JOIN tbl_groups g ON g.group_id = l.group_id
+        JOIN tbl_loan_strategies s ON s.strategy_id = l.strategy_id
+        WHERE l.loan_id = ?
+        """,
+        (loan_id,),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Loan not found: {loan_id}")
+    wf = _ensure_workflow_row(conn, row)
+    item = _attach_loan_details(conn, row)
+    repayments = conn.execute(
+        "SELECT * FROM tbl_repayments WHERE loan_id = ? ORDER BY created_at DESC, repayment_id DESC",
+        (loan_id,),
+    ).fetchall()
+    item["repayments"] = [dict(r) for r in repayments]
+    try:
+        stage_data = json.loads(wf["stage_data_json"] or "{}")
+    except json.JSONDecodeError:
+        stage_data = {}
+    item["workflow"] = {
+        "loan_id": wf["loan_id"],
+        "current_step": int(wf["current_step"]),
+        "completed_step": int(wf["completed_step"]),
+        "maker_id": wf["maker_id"],
+        "checker_id": wf["checker_id"],
+        "outcome": wf["outcome"],
+        "stage_data": stage_data,
+        "updated_at": wf["updated_at"],
+    }
+    return item
+
+
+def _require_step_gate(
+    conn: sqlite3.Connection, loan_id: str, step_num: int
+) -> tuple[sqlite3.Row, sqlite3.Row, dict[str, Any]]:
+    loan = conn.execute("SELECT * FROM tbl_loans WHERE loan_id = ?", (loan_id,)).fetchone()
+    if loan is None:
+        raise HTTPException(status_code=404, detail=f"Loan not found: {loan_id}")
+    wf = _ensure_workflow_row(conn, loan)
+    if wf["outcome"] == "rejected":
+        raise HTTPException(
+            status_code=409,
+            detail="Loan was rejected in an earlier step and cannot advance further",
+        )
+    if int(wf["completed_step"]) < step_num - 1:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Step {step_num} is locked until Step {step_num - 1} is completed "
+                f"(completed_step={wf['completed_step']})"
+            ),
+        )
+    try:
+        stage_data = json.loads(wf["stage_data_json"] or "{}")
+    except json.JSONDecodeError:
+        stage_data = {}
+    return loan, wf, stage_data
+
+
+def _save_workflow_step(
+    conn: sqlite3.Connection,
+    loan_id: str,
+    wf: sqlite3.Row,
+    stage_data: dict[str, Any],
+    step_num: int,
+    step_payload: dict[str, Any],
+    *,
+    checker_id: str | None = None,
+    outcome: str | None = None,
+    completed_step: int | None = None,
+    current_step: int | None = None,
+) -> None:
+    stage_data[f"step_{step_num}"] = step_payload
+    new_completed = completed_step if completed_step is not None else max(int(wf["completed_step"]), step_num)
+    new_current = current_step if current_step is not None else min(12, step_num + 1)
+    new_checker = checker_id or wf["checker_id"]
+    new_outcome = outcome or wf["outcome"] or "in_progress"
+    stamp = now_iso()
+    conn.execute(
+        """
+        UPDATE tbl_loan_workflow
+        SET current_step = ?, completed_step = ?, checker_id = ?,
+            outcome = ?, stage_data_json = ?, updated_at = ?
+        WHERE loan_id = ?
+        """,
+        (
+            new_current,
+            new_completed,
+            new_checker,
+            new_outcome,
+            json.dumps(stage_data, sort_keys=True, ensure_ascii=False),
+            stamp,
+            loan_id,
+        ),
+    )
+
+
+@app.get("/api/v1/mfi/lifecycle/loans")
+def list_lifecycle_loans(request: Request, conn: sqlite3.Connection = Depends(get_db_conn)):
+    actor_id, role = _resolve_actor(request)
+    require_permission(conn, role, "lifecycle_read", actor_id=actor_id, action="list lifecycle loans")
+    rows = conn.execute(
+        "SELECT loan_id FROM tbl_loans ORDER BY created_at DESC, loan_id DESC"
+    ).fetchall()
+    result = [_load_lifecycle_loan(conn, r["loan_id"]) for r in rows]
+    conn.commit()
+    return result
+
+
+@app.get("/api/v1/mfi/lifecycle/loans/{loan_id}")
+def get_lifecycle_loan(
+    loan_id: str, request: Request, conn: sqlite3.Connection = Depends(get_db_conn)
+):
+    actor_id, role = _resolve_actor(request)
+    require_permission(
+        conn, role, "lifecycle_read", actor_id=actor_id, action="get lifecycle loan", entity_type="loan", entity_id=loan_id
+    )
+    result = _load_lifecycle_loan(conn, loan_id)
+    conn.commit()
+    return result
+
+
+@app.post("/api/v1/mfi/lifecycle/step/1-origination", status_code=201)
+def lifecycle_step_1_origination(
+    request: Request,
+    payload: dict[str, Any] = Body(...),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
+    actor_id, role = _resolve_actor(request, payload)
+    require_permission(conn, role, "step_1_origination", actor_id=actor_id, action="step 1 origination")
+
+    channel = str(payload.get("channel") or "branch").strip().lower()
+    if channel not in ("branch", "rm", "digital_lead"):
+        raise HTTPException(status_code=400, detail="channel must be branch, rm, or digital_lead")
+    branch_name = str(payload.get("branch_name") or "Phnom Penh Main Branch").strip()
+    officer_name = str(payload.get("officer_name") or actor_id).strip()
+    principal = _round2(payload.get("principal_amount") or 1200, "principal_amount")
+    try:
+        term_months = int(payload.get("term_months") or 12)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="term_months must be an integer")
+    if term_months <= 0:
+        raise HTTPException(status_code=400, detail="term_months must be positive")
+    try:
+        annual_rate = float(payload.get("annual_interest_rate", 18.0))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Invalid annual_interest_rate")
+    repayment_type = str(payload.get("repayment_type") or "declining").lower()
+    if repayment_type not in ScheduleFactory.supported_types():
+        raise HTTPException(status_code=400, detail=f"Unsupported repayment_type: {repayment_type}")
+    purpose = str(payload.get("purpose") or "Working capital & farm expansion").strip()
+
+    strategy_row = _find_strategy(conn, payload.get("strategy_id"))
+    if strategy_row is None:
+        raise HTTPException(status_code=404, detail="No active scoring strategy configured")
+
+    stamp = now_iso()
+    borrower_id = payload.get("borrower_id")
+    if borrower_id:
+        borrower = conn.execute(
+            "SELECT borrower_id FROM tbl_borrowers WHERE borrower_id = ?", (borrower_id,)
+        ).fetchone()
+        if borrower is None:
+            raise HTTPException(status_code=404, detail=f"Borrower not found: {borrower_id}")
+        borrower_id = str(borrower_id)
+    else:
+        borrower_id = _next_borrower_id(conn)
+        conn.execute(
+            """
+            INSERT INTO tbl_borrowers
+                (borrower_id, full_name, province, monthly_income, existing_monthly_debt,
+                 kyc_status, created_at)
+            VALUES (?, ?, ?, 0, 0, 'pending', ?)
+            """,
+            (borrower_id, str(payload.get("borrower_name") or "New Applicant"), branch_name, stamp),
+        )
+
+    loan_id = str(payload.get("loan_id") or _next_loan_id(conn))
+    if conn.execute("SELECT 1 FROM tbl_loans WHERE loan_id = ?", (loan_id,)).fetchone():
+        raise HTTPException(status_code=409, detail=f"Loan already exists: {loan_id}")
+
+    conn.execute(
+        """
+        INSERT INTO tbl_loans
+            (loan_id, borrower_id, group_id, strategy_id, principal_amount,
+             annual_interest_rate, term_months, repayment_type, purpose, status,
+             maker_id, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?)
+        """,
+        (
+            loan_id,
+            borrower_id,
+            payload.get("group_id"),
+            strategy_row["strategy_id"],
+            principal,
+            annual_rate,
+            term_months,
+            repayment_type,
+            purpose,
+            actor_id,
+            actor_id,
+            stamp,
+            stamp,
+        ),
+    )
+    step1_data = {
+        "channel": channel,
+        "branch_name": branch_name,
+        "officer_name": officer_name,
+        "principal_amount": principal,
+        "term_months": term_months,
+        "annual_interest_rate": annual_rate,
+        "repayment_type": repayment_type,
+        "purpose": purpose,
+        "completed_by": actor_id,
+        "completed_at": stamp,
+    }
+    conn.execute(
+        """
+        INSERT INTO tbl_loan_workflow
+            (loan_id, current_step, completed_step, maker_id, checker_id,
+             outcome, stage_data_json, created_at, updated_at)
+        VALUES (?, 2, 1, ?, NULL, 'in_progress', ?, ?, ?)
+        """,
+        (
+            loan_id,
+            actor_id,
+            json.dumps({"step_1": step1_data}, sort_keys=True, ensure_ascii=False),
+            stamp,
+            stamp,
+        ),
+    )
+    emit_event(
+        conn,
+        "STEP_1_ORIGINATION_CREATED",
+        entity_type="loan",
+        entity_id=loan_id,
+        actor_id=actor_id,
+        actor_role=role,
+        payload={"loan_id": loan_id, "borrower_id": borrower_id, **step1_data},
+    )
+    conn.commit()
+    return _load_lifecycle_loan(conn, loan_id)
+
+
+@app.post("/api/v1/mfi/lifecycle/loans/{loan_id}/step/2-kyc")
+def lifecycle_step_2_kyc(
+    loan_id: str,
+    request: Request,
+    payload: dict[str, Any] = Body(...),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
+    actor_id, role = _resolve_actor(request, payload)
+    require_permission(
+        conn, role, "step_2_kyc", actor_id=actor_id, action="step 2 application & kyc", entity_type="loan", entity_id=loan_id
+    )
+    loan, wf, stage_data = _require_step_gate(conn, loan_id, 2)
+
+    full_name = str(payload.get("full_name") or "").strip()
+    national_id = str(payload.get("national_id") or "").strip()
+    province = str(payload.get("province") or "Takeo").strip()
+    if not full_name:
+        raise HTTPException(status_code=400, detail="Missing required field: full_name")
+    if not national_id:
+        raise HTTPException(status_code=400, detail="Missing required field: national_id")
+    if not payload.get("consent_signed"):
+        raise HTTPException(status_code=422, detail="Borrower consent must be signed")
+    monthly_income = _round2(payload.get("monthly_income"), "monthly_income", allow_zero=True)
+    existing_debt = _round2(payload.get("existing_monthly_debt", 0), "existing_monthly_debt", allow_zero=True)
+    docs_verified = payload.get("docs_verified") or {
+        "id_card": True,
+        "income_proof": True,
+        "residence_cert": True,
+    }
+
+    dup_nid = conn.execute(
+        "SELECT borrower_id FROM tbl_borrowers WHERE national_id = ? AND borrower_id <> ?",
+        (national_id, loan["borrower_id"]),
+    ).fetchone()
+    if dup_nid is not None:
+        raise HTTPException(status_code=409, detail=f"National ID already registered: {national_id}")
+
+    stamp = now_iso()
+    conn.execute(
+        """
+        UPDATE tbl_borrowers
+        SET full_name = ?, national_id = ?, phone = ?, village = ?, district = ?,
+            province = ?, monthly_income = ?, existing_monthly_debt = ?, kyc_status = 'verified'
+        WHERE borrower_id = ?
+        """,
+        (
+            full_name,
+            national_id,
+            payload.get("phone"),
+            payload.get("village"),
+            payload.get("district"),
+            province,
+            monthly_income,
+            existing_debt,
+            loan["borrower_id"],
+        ),
+    )
+    conn.execute(
+        "UPDATE tbl_loans SET status = CASE WHEN status = 'draft' THEN 'synced' ELSE status END, synced_at = COALESCE(synced_at, ?), updated_at = ? WHERE loan_id = ?",
+        (stamp, stamp, loan_id),
+    )
+    step2_data = {
+        "full_name": full_name,
+        "national_id": national_id,
+        "phone": payload.get("phone") or "",
+        "village": payload.get("village") or "",
+        "district": payload.get("district") or "",
+        "province": province,
+        "monthly_income": monthly_income,
+        "existing_monthly_debt": existing_debt,
+        "docs_verified": docs_verified,
+        "consent_signed": True,
+        "completed_by": actor_id,
+        "completed_at": stamp,
+    }
+    _save_workflow_step(conn, loan_id, wf, stage_data, 2, step2_data)
+    emit_event(
+        conn,
+        "STEP_2_KYC_COMPLETED",
+        entity_type="loan",
+        entity_id=loan_id,
+        actor_id=actor_id,
+        actor_role=role,
+        payload={"loan_id": loan_id, "borrower_id": loan["borrower_id"], **step2_data},
+    )
+    conn.commit()
+    return _load_lifecycle_loan(conn, loan_id)
+
+
+@app.post("/api/v1/mfi/lifecycle/loans/{loan_id}/step/3-bureau-aml")
+def lifecycle_step_3_bureau_aml(
+    loan_id: str,
+    request: Request,
+    payload: dict[str, Any] = Body(...),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
+    actor_id, role = _resolve_actor(request, payload)
+    require_permission(
+        conn, role, "step_3_bureau_aml", actor_id=actor_id, action="step 3 bureau & aml check", entity_type="loan", entity_id=loan_id
+    )
+    loan, wf, stage_data = _require_step_gate(conn, loan_id, 3)
+    enforce_maker_checker(
+        conn, wf["maker_id"], actor_id, loan_id=loan_id, actor_role=role, action="step_3_bureau_aml"
+    )
+
+    try:
+        cbc_score = int(payload.get("cbc_score", 710))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="cbc_score must be an integer")
+    cbc_status = str(payload.get("cbc_status") or "clear").lower()
+    aml_status = str(payload.get("aml_status") or "clear").lower()
+    blacklist_status = str(payload.get("blacklist_status") or "clear").lower()
+    decision = str(payload.get("decision") or "clear").lower()
+    if aml_status != "clear" or blacklist_status != "clear" or cbc_status != "clear":
+        decision = "reject"
+
+    stamp = now_iso()
+    is_rejected = decision == "reject"
+    if is_rejected:
+        conn.execute(
+            "UPDATE tbl_loans SET status = 'rejected', updated_at = ? WHERE loan_id = ?",
+            (stamp, loan_id),
+        )
+    step3_data = {
+        "cbc_score": cbc_score,
+        "cbc_status": cbc_status,
+        "aml_status": aml_status,
+        "blacklist_status": blacklist_status,
+        "decision": decision,
+        "notes": str(payload.get("notes") or "").strip(),
+        "completed_by": actor_id,
+        "completed_at": stamp,
+    }
+    _save_workflow_step(
+        conn,
+        loan_id,
+        wf,
+        stage_data,
+        3,
+        step3_data,
+        checker_id=actor_id,
+        outcome="rejected" if is_rejected else "in_progress",
+        current_step=3 if is_rejected else 4,
+    )
+    emit_event(
+        conn,
+        "STEP_3_BUREAU_AML_REJECTED" if is_rejected else "STEP_3_BUREAU_AML_CLEARED",
+        entity_type="loan",
+        entity_id=loan_id,
+        actor_id=actor_id,
+        actor_role=role,
+        payload={"loan_id": loan_id, **step3_data},
+    )
+    conn.commit()
+    return _load_lifecycle_loan(conn, loan_id)
+
+
+@app.post("/api/v1/mfi/lifecycle/loans/{loan_id}/step/4-appraisal")
+def lifecycle_step_4_appraisal(
+    loan_id: str,
+    request: Request,
+    payload: dict[str, Any] = Body(...),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
+    actor_id, role = _resolve_actor(request, payload)
+    require_permission(
+        conn, role, "step_4_appraisal", actor_id=actor_id, action="step 4 credit appraisal", entity_type="loan", entity_id=loan_id
+    )
+    loan, wf, stage_data = _require_step_gate(conn, loan_id, 4)
+    borrower = conn.execute(
+        "SELECT * FROM tbl_borrowers WHERE borrower_id = ?", (loan["borrower_id"],)
+    ).fetchone()
+    if borrower is None:
+        raise HTTPException(status_code=404, detail="Borrower not found")
+
+    gross_income = _round2(
+        payload.get("gross_monthly_income", borrower["monthly_income"]),
+        "gross_monthly_income",
+        allow_zero=True,
+    )
+    monthly_expenses = _round2(
+        payload.get("monthly_expenses", round(gross_income * 0.35, 2)),
+        "monthly_expenses",
+        allow_zero=True,
+    )
+    existing_debt = _round2(
+        payload.get("existing_monthly_debt", borrower["existing_monthly_debt"]),
+        "existing_monthly_debt",
+        allow_zero=True,
+    )
+    net_cash_flow = round(max(0.0, gross_income - monthly_expenses), 2)
+
+    strategy_row = _find_strategy(conn, payload.get("strategy_id") or loan["strategy_id"])
+    if strategy_row is None:
+        raise HTTPException(status_code=404, detail="Scoring strategy not found")
+
+    proposed_installment = round(
+        monthly_installment_estimate(
+            float(loan["principal_amount"]),
+            float(loan["annual_interest_rate"]),
+            int(loan["term_months"]),
+            str(loan["repayment_type"]),
+            date.today().isoformat(),
+        ),
+        2,
+    )
+    total_debt_service = round(existing_debt + proposed_installment, 2)
+    dscr = round(net_cash_flow / total_debt_service, 2) if total_debt_service > 0 else 0.0
+
+    strategy_impl = build_strategy(strategy_row["strategy_id"], dict(strategy_row))
+    score_res = strategy_impl.score(
+        {
+            "monthly_income": gross_income,
+            "existing_monthly_debt": existing_debt,
+            "principal_amount": float(loan["principal_amount"]),
+            "annual_interest_rate": float(loan["annual_interest_rate"]),
+            "term_months": int(loan["term_months"]),
+            "repayment_type": str(loan["repayment_type"]),
+            "proposed_installment": proposed_installment,
+        }
+    )
+
+    stamp = now_iso()
+    conn.execute(
+        """
+        INSERT INTO tbl_credit_scores
+            (loan_id, strategy_id, dti_ratio, verdict, rule_version,
+             breakdown_json, scored_by, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            loan_id,
+            strategy_row["strategy_id"],
+            score_res["dti_ratio"],
+            score_res["verdict"],
+            score_res["rule_version"],
+            json.dumps({**score_res["breakdown"], "dscr": dscr, "net_cash_flow": net_cash_flow}, sort_keys=True),
+            actor_id,
+            stamp,
+        ),
+    )
+    new_status = "pending" if score_res["verdict"] == "COMMITTEE_REVIEW" else "scored"
+    conn.execute(
+        "UPDATE tbl_loans SET strategy_id = ?, status = ?, scored_at = ?, updated_at = ? WHERE loan_id = ?",
+        (strategy_row["strategy_id"], new_status, stamp, stamp, loan_id),
+    )
+    step4_data = {
+        "gross_monthly_income": gross_income,
+        "monthly_expenses": monthly_expenses,
+        "net_cash_flow": net_cash_flow,
+        "existing_monthly_debt": existing_debt,
+        "proposed_installment": proposed_installment,
+        "total_debt_service": total_debt_service,
+        "dscr": dscr,
+        "dti_ratio": score_res["dti_ratio"],
+        "verdict": score_res["verdict"],
+        "strategy_id": strategy_row["strategy_id"],
+        "rule_version": score_res["rule_version"],
+        "completed_by": actor_id,
+        "completed_at": stamp,
+    }
+    _save_workflow_step(conn, loan_id, wf, stage_data, 4, step4_data)
+    emit_event(
+        conn,
+        "STEP_4_APPRAISAL_COMPLETED",
+        entity_type="loan",
+        entity_id=loan_id,
+        actor_id=actor_id,
+        actor_role=role,
+        payload={"loan_id": loan_id, **step4_data},
+    )
+    conn.commit()
+    return _load_lifecycle_loan(conn, loan_id)
+
+
+@app.post("/api/v1/mfi/lifecycle/loans/{loan_id}/step/5-approval")
+def lifecycle_step_5_approval(
+    loan_id: str,
+    request: Request,
+    payload: dict[str, Any] = Body(...),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
+    actor_id, role = _resolve_actor(request, payload)
+    require_permission(
+        conn, role, "step_5_approval", actor_id=actor_id, action="step 5 credit approval", entity_type="loan", entity_id=loan_id
+    )
+    loan, wf, stage_data = _require_step_gate(conn, loan_id, 5)
+    enforce_maker_checker(
+        conn, wf["maker_id"], actor_id, loan_id=loan_id, actor_role=role, action="step_5_credit_approval"
+    )
+
+    decision_raw = str(payload.get("decision") or "approved").strip().lower()
+    decision = "approved" if decision_raw in ("approve", "approved") else "rejected"
+    authority_tier = str(
+        payload.get("authority_tier") or _authority_tier(float(loan["principal_amount"]))
+    )
+    comments = str(payload.get("comments") or "").strip()
+    signature = sign_approval_event(loan_id, wf["maker_id"], actor_id, decision)
+    stamp = now_iso()
+
+    conn.execute(
+        """
+        INSERT INTO tbl_approval_logs
+            (loan_id, maker_id, checker_id, maker_role, checker_role,
+             decision, comments, ed25519_sig, created_at)
+        VALUES (?, ?, ?, 'maker', ?, ?, ?, ?, ?)
+        """,
+        (loan_id, wf["maker_id"], actor_id, role, decision, comments, signature, stamp),
+    )
+    is_rejected = decision == "rejected"
+    if is_rejected:
+        conn.execute(
+            "UPDATE tbl_loans SET status = 'rejected', updated_at = ? WHERE loan_id = ?",
+            (stamp, loan_id),
+        )
+    else:
+        conn.execute(
+            "UPDATE tbl_loans SET status = 'approved', approved_at = ?, updated_at = ? WHERE loan_id = ?",
+            (stamp, stamp, loan_id),
+        )
+    step5_data = {
+        "decision": decision,
+        "authority_tier": authority_tier,
+        "maker_id": wf["maker_id"],
+        "checker_id": actor_id,
+        "comments": comments,
+        "signature": signature,
+        "completed_at": stamp,
+    }
+    _save_workflow_step(
+        conn,
+        loan_id,
+        wf,
+        stage_data,
+        5,
+        step5_data,
+        checker_id=actor_id,
+        outcome="rejected" if is_rejected else "in_progress",
+        current_step=5 if is_rejected else 6,
+    )
+    emit_event(
+        conn,
+        "STEP_5_CREDIT_APPROVED" if not is_rejected else "STEP_5_CREDIT_REJECTED",
+        entity_type="loan",
+        entity_id=loan_id,
+        actor_id=actor_id,
+        actor_role=role,
+        payload={"loan_id": loan_id, **step5_data},
+    )
+    conn.commit()
+    return _load_lifecycle_loan(conn, loan_id)
+
+
+@app.post("/api/v1/mfi/lifecycle/loans/{loan_id}/step/6-offer-agreement")
+def lifecycle_step_6_offer(
+    loan_id: str,
+    request: Request,
+    payload: dict[str, Any] = Body(...),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
+    actor_id, role = _resolve_actor(request, payload)
+    require_permission(
+        conn, role, "step_6_offer", actor_id=actor_id, action="step 6 offer & agreement", entity_type="loan", entity_id=loan_id
+    )
+    loan, wf, stage_data = _require_step_gate(conn, loan_id, 6)
+    if not payload.get("borrower_accepted"):
+        raise HTTPException(status_code=422, detail="Borrower must accept offer and sign contract")
+
+    approved_rate = float(payload.get("approved_rate", loan["annual_interest_rate"]))
+    origination_fee_pct = float(payload.get("origination_fee_pct", 1.5))
+    repayment_type = str(payload.get("repayment_type") or loan["repayment_type"]).lower()
+    if repayment_type not in ScheduleFactory.supported_types():
+        raise HTTPException(status_code=400, detail=f"Unsupported repayment_type: {repayment_type}")
+    contract_ref = str(payload.get("contract_ref") or f"CTR-{loan_id}").strip()
+    signed_date = str(payload.get("signed_date") or date.today().isoformat())
+
+    stamp = now_iso()
+    conn.execute(
+        "UPDATE tbl_loans SET annual_interest_rate = ?, repayment_type = ?, updated_at = ? WHERE loan_id = ?",
+        (approved_rate, repayment_type, stamp, loan_id),
+    )
+    step6_data = {
+        "approved_rate": approved_rate,
+        "origination_fee_pct": origination_fee_pct,
+        "repayment_type": repayment_type,
+        "contract_ref": contract_ref,
+        "signed_date": signed_date,
+        "borrower_accepted": True,
+        "completed_by": actor_id,
+        "completed_at": stamp,
+    }
+    _save_workflow_step(conn, loan_id, wf, stage_data, 6, step6_data)
+    emit_event(
+        conn,
+        "STEP_6_OFFER_AGREEMENT_SIGNED",
+        entity_type="loan",
+        entity_id=loan_id,
+        actor_id=actor_id,
+        actor_role=role,
+        payload={"loan_id": loan_id, **step6_data},
+    )
+    conn.commit()
+    return _load_lifecycle_loan(conn, loan_id)
+
+
+@app.post("/api/v1/mfi/lifecycle/loans/{loan_id}/step/7-collateral")
+def lifecycle_step_7_collateral(
+    loan_id: str,
+    request: Request,
+    payload: dict[str, Any] = Body(...),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
+    actor_id, role = _resolve_actor(request, payload)
+    require_permission(
+        conn, role, "step_7_collateral", actor_id=actor_id, action="step 7 collateral set-up", entity_type="loan", entity_id=loan_id
+    )
+    loan, wf, stage_data = _require_step_gate(conn, loan_id, 7)
+
+    asset_type = str(payload.get("asset_type") or "Land Title / Hard Title").strip()
+    valuation_amount = _round2(payload.get("valuation_amount") or float(loan["principal_amount"]) * 1.5, "valuation_amount")
+    title_ref = str(payload.get("title_ref") or f"TITLE-{loan_id}").strip()
+    lien_status = str(payload.get("lien_status") or "perfected").strip().lower()
+    ltv_pct = round((float(loan["principal_amount"]) / valuation_amount) * 100.0, 2)
+
+    webp_sha256 = payload.get("webp_sha256")
+    if not webp_sha256 or not is_valid_sha256(webp_sha256):
+        webp_sha256 = sha256_hex(f"{loan_id}:{title_ref}:{valuation_amount}".encode("utf-8"))
+    size_bytes = int(payload.get("size_bytes") or 24576)
+    if size_bytes > MAX_COLLATERAL_BYTES:
+        raise HTTPException(status_code=422, detail="Collateral photo exceeds 500 KB limit")
+    webp_uri = str(payload.get("webp_uri") or f"edge://collateral/{loan_id}.webp")
+
+    stamp = now_iso()
+    conn.execute(
+        """
+        INSERT INTO tbl_collateral_assets
+            (loan_id, webp_uri, sha256_hash, size_bytes, verified, created_at)
+        VALUES (?, ?, ?, ?, 1, ?)
+        """,
+        (loan_id, webp_uri, webp_sha256, size_bytes, stamp),
+    )
+    step7_data = {
+        "asset_type": asset_type,
+        "valuation_amount": valuation_amount,
+        "ltv_pct": ltv_pct,
+        "title_ref": title_ref,
+        "lien_status": lien_status,
+        "webp_uri": webp_uri,
+        "webp_sha256": webp_sha256,
+        "size_bytes": size_bytes,
+        "completed_by": actor_id,
+        "completed_at": stamp,
+    }
+    _save_workflow_step(conn, loan_id, wf, stage_data, 7, step7_data)
+    emit_event(
+        conn,
+        "STEP_7_COLLATERAL_SETUP",
+        entity_type="loan",
+        entity_id=loan_id,
+        actor_id=actor_id,
+        actor_role=role,
+        payload={"loan_id": loan_id, **step7_data},
+    )
+    conn.commit()
+    return _load_lifecycle_loan(conn, loan_id)
+
+
+@app.post("/api/v1/mfi/lifecycle/loans/{loan_id}/step/8-account-booking")
+def lifecycle_step_8_booking(
+    loan_id: str,
+    request: Request,
+    payload: dict[str, Any] = Body(...),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
+    actor_id, role = _resolve_actor(request, payload)
+    require_permission(
+        conn, role, "step_8_booking", actor_id=actor_id, action="step 8 account booking", entity_type="loan", entity_id=loan_id
+    )
+    loan, wf, stage_data = _require_step_gate(conn, loan_id, 8)
+    enforce_maker_checker(
+        conn, wf["maker_id"], actor_id, loan_id=loan_id, actor_role=role, action="step_8_account_booking"
+    )
+
+    flexcube_account_no = str(
+        payload.get("flexcube_account_no") or f"FC-{loan_id}"
+    ).strip()
+    gl_product_code = str(payload.get("gl_product_code") or "MFI-GL-101").strip()
+    booking_branch = str(payload.get("booking_branch") or "001-HQ").strip()
+    value_date = str(payload.get("value_date") or date.today().isoformat())
+    stamp = now_iso()
+
+    step8_data = {
+        "flexcube_account_no": flexcube_account_no,
+        "gl_product_code": gl_product_code,
+        "booking_branch": booking_branch,
+        "value_date": value_date,
+        "booked_by": actor_id,
+        "completed_at": stamp,
+    }
+    _save_workflow_step(conn, loan_id, wf, stage_data, 8, step8_data, checker_id=actor_id)
+    emit_event(
+        conn,
+        "STEP_8_FLEXCUBE_BOOKED",
+        entity_type="loan",
+        entity_id=loan_id,
+        actor_id=actor_id,
+        actor_role=role,
+        payload={"loan_id": loan_id, **step8_data},
+    )
+    conn.commit()
+    return _load_lifecycle_loan(conn, loan_id)
+
+
+@app.post("/api/v1/mfi/lifecycle/loans/{loan_id}/step/9-disbursement")
+def lifecycle_step_9_disbursement(
+    loan_id: str,
+    request: Request,
+    payload: dict[str, Any] = Body(...),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
+    actor_id, role = _resolve_actor(request, payload)
+    require_permission(
+        conn, role, "step_9_disbursement", actor_id=actor_id, action="step 9 disbursement", entity_type="loan", entity_id=loan_id
+    )
+    loan, wf, stage_data = _require_step_gate(conn, loan_id, 9)
+    enforce_maker_checker(
+        conn, wf["maker_id"], actor_id, loan_id=loan_id, actor_role=role, action="step_9_disbursement"
+    )
+
+    channel = str(payload.get("disbursement_channel") or "BANK_TRANSFER").strip()
+    transfer_ref = str(payload.get("transfer_ref") or f"TXN-{loan_id}").strip()
+    disbursement_date = str(payload.get("disbursement_date") or date.today().isoformat())
+    repayment_type = str(payload.get("repayment_type") or loan["repayment_type"]).lower()
+    if repayment_type not in ScheduleFactory.supported_types():
+        raise HTTPException(status_code=422, detail=f"Unsupported schedule type: {repayment_type}")
+
+    existing_sched = conn.execute(
+        "SELECT COUNT(*) AS c FROM tbl_amortization_schedules WHERE loan_id = ?", (loan_id,)
+    ).fetchone()["c"]
+    if existing_sched == 0:
+        schedule = ScheduleFactory.create(
+            loan["principal_amount"],
+            float(loan["annual_interest_rate"]),
+            int(loan["term_months"]),
+            repayment_type,
+            disbursement_date,
+        )
+        for row in schedule["rows"]:
+            installment_id = f"{loan_id}-INS-{row['installment_no']:03d}"
+            conn.execute(
+                """
+                INSERT INTO tbl_amortization_schedules
+                    (installment_id, loan_id, installment_no, due_date,
+                     opening_balance, installment_amount, principal_component,
+                     interest_component, balance_after, status, paid_amount)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0)
+                """,
+                (
+                    installment_id,
+                    loan_id,
+                    row["installment_no"],
+                    row["due_date"],
+                    row["opening_balance"],
+                    row["installment_amount"],
+                    row["principal_component"],
+                    row["interest_component"],
+                    row["balance_after"],
+                ),
+            )
+
+    stamp = now_iso()
+    conn.execute(
+        """
+        UPDATE tbl_loans
+        SET status = 'active', repayment_type = ?, disbursed_at = COALESCE(disbursed_at, ?), updated_at = ?
+        WHERE loan_id = ?
+        """,
+        (repayment_type, stamp, stamp, loan_id),
+    )
+    step9_data = {
+        "disbursement_channel": channel,
+        "transfer_ref": transfer_ref,
+        "disbursement_date": disbursement_date,
+        "repayment_type": repayment_type,
+        "disbursed_by": actor_id,
+        "completed_at": stamp,
+    }
+    _save_workflow_step(conn, loan_id, wf, stage_data, 9, step9_data, checker_id=actor_id)
+    emit_event(
+        conn,
+        "STEP_9_LOAN_DISBURSED",
+        entity_type="loan",
+        entity_id=loan_id,
+        actor_id=actor_id,
+        actor_role=role,
+        payload={"loan_id": loan_id, **step9_data},
+    )
+    conn.commit()
+    return _load_lifecycle_loan(conn, loan_id)
+
+
+@app.post("/api/v1/mfi/lifecycle/loans/{loan_id}/step/10-repayment")
+def lifecycle_step_10_repayment(
+    loan_id: str,
+    request: Request,
+    payload: dict[str, Any] = Body(...),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
+    actor_id, role = _resolve_actor(request, payload)
+    require_permission(
+        conn, role, "step_10_repayment", actor_id=actor_id, action="step 10 repayment", entity_type="loan", entity_id=loan_id
+    )
+    loan, wf, stage_data = _require_step_gate(conn, loan_id, 10)
+    action = str(payload.get("action") or "complete_step").strip().lower()
+    stamp = now_iso()
+    action_result: dict[str, Any] = {"action": action}
+
+    if action == "capture":
+        cap_payload = {
+            "loan_id": loan_id,
+            "installment_no": payload.get("installment_no"),
+            "amount": payload.get("amount"),
+            "channel": payload.get("channel") or "CASH_FIELD",
+            "idempotency_key": payload.get("idempotency_key") or f"step10-{loan_id}-{stamp}",
+        }
+        action_result = _capture_repayment_core(
+            conn, cap_payload, actor_id=actor_id, actor_role=role, source="lifecycle_step_10"
+        )
+    elif action == "pay_full":
+        unpaid_rows = conn.execute(
+            "SELECT * FROM tbl_amortization_schedules WHERE loan_id = ? AND status <> 'paid' ORDER BY installment_no",
+            (loan_id,),
+        ).fetchall()
+        captured_count = 0
+        for srow in unpaid_rows:
+            rem_amt = round(float(srow["installment_amount"]) - float(srow["paid_amount"]), 2)
+            if rem_amt > 0:
+                _capture_repayment_core(
+                    conn,
+                    {
+                        "loan_id": loan_id,
+                        "installment_no": srow["installment_no"],
+                        "amount": rem_amt,
+                        "channel": payload.get("channel") or "BANK_TRANSFER",
+                        "idempotency_key": f"payfull-{loan_id}-{srow['installment_no']}-{stamp}",
+                    },
+                    actor_id=actor_id,
+                    actor_role=role,
+                    source="lifecycle_pay_full",
+                )
+                captured_count += 1
+        action_result = {"action": "pay_full", "captured_installments": captured_count}
+    elif action == "simulate_overdue":
+        first_unpaid = conn.execute(
+            "SELECT schedule_id, installment_no FROM tbl_amortization_schedules WHERE loan_id = ? AND status <> 'paid' ORDER BY installment_no LIMIT 1",
+            (loan_id,),
+        ).fetchone()
+        if first_unpaid is not None:
+            conn.execute(
+                "UPDATE tbl_amortization_schedules SET status = 'overdue' WHERE schedule_id = ?",
+                (first_unpaid["schedule_id"],),
+            )
+            action_result = {"action": "simulate_overdue", "installment_no": first_unpaid["installment_no"]}
+
+    step10_data = {
+        "billing_cycle": str(payload.get("billing_cycle") or "Monthly EOD Batch"),
+        "eod_posted": True,
+        "last_action": action_result,
+        "completed_by": actor_id,
+        "completed_at": stamp,
+    }
+    advance = action in ("complete_step", "pay_full", "simulate_overdue")
+    _save_workflow_step(
+        conn,
+        loan_id,
+        wf,
+        stage_data,
+        10,
+        step10_data,
+        completed_step=max(int(wf["completed_step"]), 10) if advance else int(wf["completed_step"]),
+        current_step=11 if advance else 10,
+    )
+    emit_event(
+        conn,
+        "STEP_10_REPAYMENT_RECORDED",
+        entity_type="loan",
+        entity_id=loan_id,
+        actor_id=actor_id,
+        actor_role=role,
+        payload={"loan_id": loan_id, **step10_data},
+    )
+    conn.commit()
+    return _load_lifecycle_loan(conn, loan_id)
+
+
+@app.post("/api/v1/mfi/lifecycle/loans/{loan_id}/step/11-monitoring-npl")
+def lifecycle_step_11_monitoring(
+    loan_id: str,
+    request: Request,
+    payload: dict[str, Any] = Body(...),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
+    actor_id, role = _resolve_actor(request, payload)
+    require_permission(
+        conn, role, "step_11_monitoring", actor_id=actor_id, action="step 11 monitoring & npl", entity_type="loan", entity_id=loan_id
+    )
+    loan, wf, stage_data = _require_step_gate(conn, loan_id, 11)
+
+    try:
+        days_past_due = max(0, int(payload.get("days_past_due", 0)))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="days_past_due must be an integer")
+    aging_bucket, auto_prov = _aging_and_provisioning(days_past_due)
+    classification = str(payload.get("classification") or ("LOSS_NPL" if days_past_due >= 90 else "PERFORMING")).upper()
+    provisioning_pct = float(payload.get("provisioning_pct", auto_prov))
+
+    sched_stats = conn.execute(
+        """
+        SELECT COALESCE(SUM(principal_component), 0) AS rem_principal
+        FROM tbl_amortization_schedules
+        WHERE loan_id = ? AND status <> 'paid'
+        """,
+        (loan_id,),
+    ).fetchone()
+    outstanding_principal = round(float(sched_stats["rem_principal"]), 2)
+    provision_amount = round(outstanding_principal * (provisioning_pct / 100.0), 2)
+
+    stamp = now_iso()
+    if classification in ("SUBSTANDARD", "DOUBTFUL", "LOSS_NPL") or days_past_due >= 90:
+        conn.execute(
+            "UPDATE tbl_loans SET status = 'defaulted', updated_at = ? WHERE loan_id = ?",
+            (stamp, loan_id),
+        )
+
+    step11_data = {
+        "days_past_due": days_past_due,
+        "aging_bucket": aging_bucket,
+        "classification": classification,
+        "provisioning_pct": provisioning_pct,
+        "outstanding_principal": outstanding_principal,
+        "provision_amount": provision_amount,
+        "notes": str(payload.get("notes") or "").strip(),
+        "completed_by": actor_id,
+        "completed_at": stamp,
+    }
+    _save_workflow_step(conn, loan_id, wf, stage_data, 11, step11_data, checker_id=actor_id)
+    emit_event(
+        conn,
+        "STEP_11_MONITORING_NPL",
+        entity_type="loan",
+        entity_id=loan_id,
+        actor_id=actor_id,
+        actor_role=role,
+        payload={"loan_id": loan_id, **step11_data},
+    )
+    conn.commit()
+    return _load_lifecycle_loan(conn, loan_id)
+
+
+@app.post("/api/v1/mfi/lifecycle/loans/{loan_id}/step/12-close-recover")
+def lifecycle_step_12_close_recover(
+    loan_id: str,
+    request: Request,
+    payload: dict[str, Any] = Body(...),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
+    actor_id, role = _resolve_actor(request, payload)
+    require_permission(
+        conn, role, "step_12_close_recover", actor_id=actor_id, action="step 12 close or recover", entity_type="loan", entity_id=loan_id
+    )
+    loan, wf, stage_data = _require_step_gate(conn, loan_id, 12)
+    enforce_maker_checker(
+        conn, wf["maker_id"], actor_id, loan_id=loan_id, actor_role=role, action="step_12_close_or_recover"
+    )
+
+    resolution = str(payload.get("resolution") or "close_release").strip().lower()
+    if resolution not in ("close_release", "recover_enforce"):
+        raise HTTPException(status_code=400, detail="resolution must be close_release or recover_enforce")
+
+    stamp = now_iso()
+    if resolution == "close_release":
+        conn.execute(
+            "UPDATE tbl_loans SET status = 'closed', closed_at = COALESCE(closed_at, ?), updated_at = ? WHERE loan_id = ?",
+            (stamp, stamp, loan_id),
+        )
+        outcome = "closed_released"
+        event_type = "STEP_12_LOAN_CLOSED_RELEASED"
+    else:
+        conn.execute(
+            "UPDATE tbl_loans SET status = 'defaulted', closed_at = COALESCE(closed_at, ?), updated_at = ? WHERE loan_id = ?",
+            (stamp, stamp, loan_id),
+        )
+        outcome = "recovered_enforced"
+        event_type = "STEP_12_LOAN_RECOVERED_ENFORCED"
+
+    step12_data = {
+        "resolution": resolution,
+        "lien_release_ref": str(payload.get("lien_release_ref") or f"REL-{loan_id}").strip(),
+        "recovery_amount": float(payload.get("recovery_amount") or 0.0),
+        "notes": str(payload.get("notes") or "").strip(),
+        "completed_by": actor_id,
+        "completed_at": stamp,
+    }
+    _save_workflow_step(
+        conn,
+        loan_id,
+        wf,
+        stage_data,
+        12,
+        step12_data,
+        checker_id=actor_id,
+        outcome=outcome,
+        completed_step=12,
+        current_step=12,
+    )
+    emit_event(
+        conn,
+        event_type,
+        entity_type="loan",
+        entity_id=loan_id,
+        actor_id=actor_id,
+        actor_role=role,
+        payload={"loan_id": loan_id, "outcome": outcome, **step12_data},
+    )
+    conn.commit()
+    return _load_lifecycle_loan(conn, loan_id)
 
 
 # ---------------------------------------------------------------------------

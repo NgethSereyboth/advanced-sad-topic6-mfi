@@ -1,984 +1,719 @@
 /* ==========================================================================
-   MFI Offline-First Operations Console — UI Controller
+   12-Step Loan Lifecycle Wizard Controller (Maker / Checker)
    ========================================================================== */
-(function (global) {
+(function () {
   'use strict';
 
-  const DB = global.MfiOfflineDB;
-  const API = global.MfiApi;
+  const STEPS = [
+    { num: 1, title: 'Origination', sub: 'Branch, RM, digital lead', track: 'risk', owner: 'Maker' },
+    { num: 2, title: 'Application & KYC', sub: 'Docs, profile, consent', track: 'risk', owner: 'Maker' },
+    { num: 3, title: 'Bureau & AML check', sub: 'CBC, AML, blacklist', track: 'risk', owner: 'Checker' },
+    { num: 4, title: 'Credit appraisal', sub: 'Cash flow and DSCR', track: 'risk', owner: 'Maker' },
+    { num: 5, title: 'Credit approval', sub: 'By authority limit', track: 'risk', owner: 'Checker' },
+    { num: 6, title: 'Offer & agreement', sub: 'Terms, signed contract', track: 'ops', owner: 'Maker' },
+    { num: 7, title: 'Collateral set-up', sub: 'Valuation, title, lien', track: 'ops', owner: 'Maker' },
+    { num: 8, title: 'Account booking', sub: 'FLEXCUBE loan booking', track: 'ops', owner: 'Checker' },
+    { num: 9, title: 'Disbursement', sub: 'Funds to borrower', track: 'ops', owner: 'Checker' },
+    { num: 10, title: 'Repayment', sub: 'Billing, EOD, collection', track: 'ops', owner: 'Maker' },
+    { num: 11, title: 'Monitoring & NPL', sub: 'Aging and provisioning', track: 'risk', owner: 'Checker' },
+    { num: 12, title: 'Close or recover', sub: 'Release or enforce', track: 'ops', owner: 'Checker' }
+  ];
 
-  const uiState = {
-    activeView: 'view-field',
-    processedPhoto: null, // { dataUrl, sizeBytes, sha256 }
-    lastSyncBatch: [],
-    replayDuplicates: 0,
+  const appState = {
     loans: [],
-    borrowers: [],
-    groups: [],
-    auditLogs: [],
-    reconBatches: []
+    selectedLoanId: null,
+    activeLoan: null,
+    activeStep: 1
   };
 
-  const themeState = {
-    mode: localStorage['mfi_theme'] || 'system'
-  };
+  const $ = (id) => document.getElementById(id);
 
-  function $(id) {
-    return document.getElementById(id);
-  }
-
-  function escapeHtml(str) {
-    return String(str == null ? '' : str)
+  function escapeHtml(val) {
+    return String(val == null ? '' : val)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+      .replace(/"/g, '&quot;');
   }
 
-  function formatUsd(val) {
-    const n = Number(val || 0);
-    return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  function todayIso() {
+    return new Date().toISOString().slice(0, 10);
   }
 
-  function showBanner(type, message, isAlert = false) {
-    const container = isAlert ? $('live-alert-region') : $('live-status-region');
-    if (!container) return;
-    container.innerHTML = `
-      <div class="alert-banner ${escapeHtml(type)}">
-        <span>${escapeHtml(message)}</span>
-        <button type="button" class="btn btn-secondary btn-sm" aria-label="Dismiss message">Dismiss</button>
-      </div>
-    `;
-    const dismissBtn = container.querySelector('button');
-    if (dismissBtn) {
-      dismissBtn.addEventListener('click', () => {
-        container.innerHTML = '';
-      });
+  function showAlert(message, type = 'info') {
+    const region = $('alert-region');
+    const footerStatus = $('footer-status');
+    if (!message) {
+      if (region) {
+        region.hidden = true;
+        region.textContent = '';
+        region.className = 'alert-banner';
+      }
+      if (footerStatus) {
+        footerStatus.textContent = '';
+        footerStatus.className = 'footer-status';
+      }
+      return;
+    }
+
+    if (region) {
+      region.hidden = false;
+      region.className = `alert-banner is-${type}`;
+      region.textContent = message;
+    }
+    if (footerStatus) {
+      footerStatus.textContent = message;
+      footerStatus.className = `footer-status ${type === 'error' ? 'is-error' : type === 'success' ? 'is-success' : ''}`;
     }
   }
 
-  function clearAlerts() {
-    $('live-alert-region').innerHTML = '';
-  }
-
-  // --------------------------------------------------------------------------
-  // Theme
-  // --------------------------------------------------------------------------
-  function applyTheme(mode) {
-    if (mode === 'system') {
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      document.documentElement.dataset.theme = prefersDark ? 'dark' : 'light';
-      themeState.mode = prefersDark ? 'dark' : 'light';
-    } else {
-      document.documentElement.dataset.theme = mode;
-      themeState.mode = mode;
-    }
-    localStorage['mfi_theme'] = themeState.mode;
-  }
-
-  // Set initial theme from persisted state
-  applyTheme(themeState.mode);
-
-  // Listen for system color scheme changes
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-    if (themeState.mode === 'system') {
-      applyTheme('system');
-    }
-  });
-
-  // --------------------------------------------------------------------------
-  // Navigation & Guided 3-Acts Tour
-  // --------------------------------------------------------------------------
-  function switchView(viewId) {
-    uiState.activeView = viewId;
-    clearAlerts();
-    document.querySelectorAll('.view-panel').forEach((panel) => {
-      panel.hidden = panel.id !== viewId;
+  function setRole(role) {
+    const actor = MfiApi.setActiveRole(role);
+    document.querySelectorAll('.role-btn').forEach((btn) => {
+      btn.setAttribute('aria-pressed', btn.getAttribute('data-role') === actor.role ? 'true' : 'false');
     });
-    document.querySelectorAll('.nav-tab').forEach((tab) => {
-      const selected = tab.dataset.view === viewId;
-      tab.setAttribute('aria-selected', selected ? 'true' : 'false');
-    });
-
-    const actMap = { 'view-field': '1', 'view-underwriting': '2', 'view-repayment': '3', 'view-audit': '3' };
-    document.querySelectorAll('.tour-step-btn').forEach((btn) => {
-      if (btn.dataset.act === actMap[viewId]) {
-        btn.setAttribute('aria-current', 'step');
-      } else {
-        btn.removeAttribute('aria-current');
-      }
-    });
-
-    if (viewId === 'view-underwriting' || viewId === 'view-repayment') {
-      refreshLoansAndBalances();
-    } else if (viewId === 'view-audit') {
-      refreshAuditLogs();
-    }
+    renderRoleGuard();
+    renderFooterActions();
   }
 
-  function syncTopBar() {
-    const mode = DB.getNetworkMode();
-    const btn = $('network-toggle-btn');
-    const label = $('network-mode-label');
-    btn.dataset.mode = mode;
-    btn.setAttribute('aria-pressed', mode === 'offline' ? 'true' : 'false');
-    label.textContent = mode === 'online' ? 'Online Mode (Live API)' : 'Offline Mode (Edge Queue)';
-
-    const pending = DB.getPendingEvents().length;
-    $('outbox-pending-count').textContent = String(pending);
-
-    const actor = API.getActiveActor();
-    $('active-user-badge').textContent = `Acting as: ${actor.role} (${actor.userId})`;
-
-    // Respect auto-sync setting: if enabled and in offline mode, auto-switch to online
-    const autoSync = localStorage['mfi_auto_sync'] === 'true';
-    if (autoSync && mode === 'offline') {
-      DB.setNetworkMode('online');
-      syncTopBar();
-    }
+  function getCompletedStep() {
+    if (!appState.activeLoan || !appState.activeLoan.workflow) return 0;
+    return Number(appState.activeLoan.workflow.completed_step || 0);
   }
 
-  // --------------------------------------------------------------------------
-  // Appearance: Settings Drawer
-  // --------------------------------------------------------------------------
-  function openSettingsDrawer() {
-    const drawer = $('settings-drawer');
-    const backdrop = $('settings-backdrop');
-    drawer.hidden = false;
-    backdrop.hidden = false;
-    drawer.classList.add('active');
-    backdrop.classList.add('active');
-    document.body.style.overflow = 'hidden';
-    const closeBtn = drawer.querySelector('.settings-drawer-close');
-    if (closeBtn) closeBtn.focus();
+  function getMaxUnlockedStep() {
+    if (!appState.activeLoan || !appState.activeLoan.workflow) return 1;
+    const wf = appState.activeLoan.workflow;
+    if (wf.outcome === 'rejected') return Math.max(1, Number(wf.completed_step || 1));
+    return Math.min(12, Number(wf.completed_step || 0) + 1);
   }
 
-  function closeSettingsDrawer() {
-    const drawer = $('settings-drawer');
-    const backdrop = $('settings-backdrop');
-    if (drawer.hidden && !drawer.classList.contains('active')) return;
-    drawer.classList.remove('active');
-    backdrop.classList.remove('active');
-    drawer.hidden = true;
-    backdrop.hidden = true;
-    document.body.style.overflow = '';
-    $('settings-open-btn').focus();
-  }
-
-  // --------------------------------------------------------------------------
-  // View 1: Field Edge (Quorum, Edge DTI, WebP <=500KB + SHA-256, Outbox)
-  // --------------------------------------------------------------------------
-  async function hydrateKycReferenceData() {
-    const [groupsRes, borrowersRes] = await Promise.all([
-      API.listGroups(),
-      API.listBorrowers()
-    ]);
-    if (borrowersRes.ok && Array.isArray(borrowersRes.data)) {
-      uiState.borrowers = borrowersRes.data;
-    }
-    if (groupsRes.ok && Array.isArray(groupsRes.data) && groupsRes.data.length > 0) {
-      uiState.groups = groupsRes.data;
-      const groupSelect = $('kyc-group-select');
-      groupSelect.innerHTML = groupsRes.data
-        .map((g) => {
-          const count = Number(
-            g.member_count != null ? g.member_count : (g.members || []).length
-          );
-          const min = Number(g.min_quorum != null ? g.min_quorum : 3);
-          return `<option value="${escapeHtml(g.group_id)}" data-members="${count}" data-min="${min}">${escapeHtml(g.group_id)} &mdash; ${escapeHtml(g.group_name)} (${count}/${min} quorum)</option>`;
-        })
-        .join('');
-      updateGroupQuorumAndDti();
-    }
-  }
-
-  function updateGroupQuorumAndDti() {
-    const groupSelect = $('kyc-group-select');
-    const opt = groupSelect.options[groupSelect.selectedIndex];
-    const members = Number(opt.dataset.members || 0);
-    const min = Number(opt.dataset.min || 3);
-    const quorumBadge = $('group-quorum-badge');
-    const met = members >= min;
-    quorumBadge.textContent = `Quorum: ${members} / ${min} (${met ? 'Met' : 'Short'})`;
-    quorumBadge.className = `badge ${met ? 'badge-emerald' : 'badge-crimson'}`;
-
-    const income = Math.max(1, Number($('kyc-monthly-income').value || 0));
-    const debt = Math.max(0, Number($('kyc-monthly-debt').value || 0));
-    const principal = Math.max(0, Number($('kyc-loan-amount').value || 0));
-    const term = Math.max(1, Number($('kyc-term-months').value || 12));
-    const estMonthly = (principal / term) * 1.07;
-    const dti = ((debt + estMonthly) / income) * 100;
-
-    const dtiBadge = $('edge-prequal-badge');
-    let band = 'Pass';
-    let cls = 'badge-emerald';
-    if (dti > 48) {
-      band = 'High Risk';
-      cls = 'badge-crimson';
-    } else if (dti > 38) {
-      band = 'Grey Zone';
-      cls = 'badge-amber';
-    }
-    dtiBadge.textContent = `Edge DTI Pre-Qual: ${dti.toFixed(1)}% (${band})`;
-    dtiBadge.className = `badge ${cls}`;
-  }
-
-  async function compressCanvasToWebp(canvas, originalBytes) {
-    const qualityInput = $('setting-webp-quality');
-    let quality = qualityInput ? parseFloat(qualityInput.value) / 100 : 0.78;
-    let blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', quality));
-    while (blob && blob.size > 500 * 1024 && quality > 0.2) {
-      quality -= 0.12;
-      blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', quality));
-    }
-    const arrayBuffer = await blob.arrayBuffer();
-    const sha256 = await DB.sha256Hex(arrayBuffer);
-    const dataUrl = URL.createObjectURL(blob);
-
-    uiState.processedPhoto = {
-      sizeBytes: blob.size,
-      originalBytes,
-      sha256,
-      dataUrl
-    };
-
-    const kb = (blob.size / 1024).toFixed(1);
-    const origKb = (originalBytes / 1024).toFixed(1);
-    $('collateral-preview').src = dataUrl;
-    $('photo-size-readout').textContent = `${kb} KB WebP (from ${origKb} KB) — <= 500 KB OK`;
-    $('photo-sha256-readout').textContent = sha256;
-  }
-
-  async function handlePhotoUpload(file) {
-    if (!file) return;
-    const img = new Image();
-    const objUrl = URL.createObjectURL(file);
-    img.onload = async () => {
-      const maxW = 1024;
-      const scale = Math.min(1, maxW / img.width);
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(objUrl);
-      await compressCanvasToWebp(canvas, file.size);
-      showBanner('info', `Collateral photo compressed to WebP (${(uiState.processedPhoto.sizeBytes / 1024).toFixed(1)} KB) and hashed via SHA-256.`);
-    };
-    img.src = objUrl;
-  }
-
-  async function generateSampleCollateralPhoto() {
-    const canvas = document.createElement('canvas');
-    canvas.width = 800;
-    canvas.height = 600;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#EFECE4';
-    ctx.fillRect(0, 0, 800, 600);
-    ctx.fillStyle = '#0F3D3E';
-    ctx.fillRect(24, 24, 752, 86);
-    ctx.fillStyle = '#F7F5F0';
-    ctx.font = 'bold 28px sans-serif';
-    ctx.fillText('RURAL COLLATERAL ATTESTATION PHOTO', 48, 76);
-    ctx.fillStyle = '#172121';
-    ctx.font = '22px monospace';
-    ctx.fillText(`Asset: Land Title & Solar Pump #KH-${Math.floor(1000 + Math.random() * 9000)}`, 48, 170);
-    ctx.fillStyle = '#F7F5F0';
-    ctx.font = 'bold 24px sans-serif';
-    ctx.fillText(`GPS: 10.9942 N, 104.8819 E | ${new Date().toISOString().slice(0, 10)}`, 48, 215);
-    ctx.strokeStyle = '#C26D1F';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(48, 260, 704, 280);
-    ctx.fillStyle = '#047857';
-    ctx.font = 'bold 24px sans-serif';
-    ctx.fillText('VERIFIED BY FIELD CREDIT OFFICER (EDGE)', 90, 410);
-
-    await compressCanvasToWebp(canvas, 980 * 1024);
-    showBanner('info', `Sample collateral photo generated, compressed to ${(uiState.processedPhoto.sizeBytes / 1024).toFixed(1)} KB WebP, and SHA-256 hashed.`);
-  }
-
-  function renderOutbox() {
-    const events = DB.getOutbox();
-    const pending = events.filter((e) => e.status === 'PENDING').length;
-    const synced = events.filter((e) => e.status === 'SYNCED').length;
-
-    $('metric-pending-events').textContent = String(pending);
-    $('metric-synced-events').textContent = String(synced);
-    $('metric-replay-dupes').textContent = String(uiState.replayDuplicates);
-    syncTopBar();
-
-    const tbody = $('outbox-table-body');
-    if (events.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="4" class="empty-cell">No offline events queued yet.</td></tr>';
+  function renderRoleGuard() {
+    const meta = STEPS[appState.activeStep - 1];
+    const actor = MfiApi.getActiveActor();
+    const banner = $('role-guard-banner');
+    if (!meta || actor.role === meta.owner) {
+      banner.hidden = true;
+      banner.textContent = '';
       return;
     }
-
-    tbody.innerHTML = events
-      .slice()
-      .reverse()
-      .map((ev) => {
-        const badgeCls =
-          ev.status === 'SYNCED'
-            ? 'badge-emerald'
-            : ev.status === 'PENDING'
-              ? 'badge-amber'
-              : 'badge-crimson';
-        const ref =
-          ev.payload.fullName || ev.payload.loanId || ev.payload.loan_id || ev.eventType;
-        return `
-          <tr>
-            <td><strong>${escapeHtml(ev.eventType)}</strong><br><span class="field-hint">${escapeHtml(ref)}</span></td>
-            <td class="mono-hash">${escapeHtml(ev.idempotencyKey.slice(0, 18))}&hellip;</td>
-            <td class="mono-hash">${escapeHtml(ev.payloadHash.slice(0, 16))}&hellip;</td>
-            <td><span class="badge ${badgeCls}">${escapeHtml(ev.status)}</span></td>
-          </tr>
-        `;
-      })
-      .join('');
+    banner.hidden = false;
+    banner.textContent = `Step ${meta.num} (${meta.title}) requires ${meta.owner}. Currently signed in as ${actor.role} (${actor.userId}). Switch to ${meta.owner} below to save this step.`;
   }
 
-  async function handleKycSubmit(e) {
-    e.preventDefault();
-    clearAlerts();
-    const groupSelect = $('kyc-group-select');
-    const opt = groupSelect.options[groupSelect.selectedIndex];
-    const members = Number(opt.dataset.members || 0);
-    const min = Number(opt.dataset.min || 3);
-
-    if (members < min) {
-      showBanner('error', `Group Quorum Reject: ${opt.value} has ${members}/${min} members. Minimum solidarity quorum is ${min}.`, true);
+  function renderCaseStrip() {
+    const strip = $('case-strip');
+    const loan = appState.activeLoan;
+    if (!loan) {
+      strip.hidden = true;
       return;
     }
-
-    if (
-      !uiState.processedPhoto ||
-      !/^[0-9a-f]{64}$/i.test(uiState.processedPhoto.sha256 || '')
-    ) {
-      showBanner('warning', 'Process or generate the WebP collateral photo before submitting so its SHA-256 hash can be verified.', true);
-      return;
-    }
-
-    if (uiState.borrowers.length === 0 || uiState.groups.length === 0) {
-      await hydrateKycReferenceData();
-    }
-
-    const groupId = groupSelect.value;
-    const fullName = $('kyc-full-name').value.trim();
-    const groupBorrowers = uiState.borrowers.filter((b) => b.group_id === groupId);
-    const borrower =
-      groupBorrowers.find(
-        (b) => String(b.full_name || '').trim().toLowerCase() === fullName.toLowerCase()
-      ) ||
-      groupBorrowers[0] ||
-      uiState.borrowers[0];
-
-    if (!borrower) {
-      showBanner('error', 'No registered borrower is available for the selected solidarity group.', true);
-      return;
-    }
-
-    const payload = {
-      borrower_id: borrower.borrower_id,
-      groupId,
-      fullName,
-      nationalId: $('kyc-national-id').value.trim(),
-      village: $('kyc-village').value.trim(),
-      groupQuorum: `${members}/${min}`,
-      monthlyIncome: Number($('kyc-monthly-income').value),
-      monthlyDebt: Number($('kyc-monthly-debt').value),
-      loanAmount: Number($('kyc-loan-amount').value),
-      termMonths: Number($('kyc-term-months').value),
-      purpose: $('kyc-purpose').value.trim(),
-      photoSha256: uiState.processedPhoto.sha256,
-      photoSizeBytes: uiState.processedPhoto.sizeBytes
-    };
-
-    const actor = API.getActiveActor();
-    const eventRecord = await DB.appendEvent('LOAN_ORIGINATION', payload, actor.userId);
-    renderOutbox();
-
-    if (DB.getNetworkMode() === 'online') {
-      await syncPendingOutbox();
-    } else {
-      showBanner('warning', `Offline Mode: Loan application for ${payload.fullName} queued to append-only outbox (Key ${eventRecord.idempotencyKey.slice(0, 8)}...).`);
-    }
+    strip.hidden = false;
+    const wf = loan.workflow || {};
+    $('cs-loan-id').textContent = loan.loan_id;
+    $('cs-borrower').textContent = loan.borrower_name || 'Applicant Pending (Step 2)';
+    $('cs-principal').textContent = `$${Number(loan.principal_amount || 0).toFixed(2)}`;
+    $('cs-tenor').textContent = `${loan.term_months || 0} mo`;
+    $('cs-status').textContent = String(loan.status || 'draft').toUpperCase();
+    $('cs-progress').textContent = `${Number(wf.completed_step || 0)} / 12`;
   }
 
-  async function syncPendingOutbox() {
-    clearAlerts();
-    if (DB.getNetworkMode() === 'offline') {
-      DB.setNetworkMode('online');
-      syncTopBar();
-    }
+  function renderFlowchartBar() {
+    const rail = $('flowchart-bar');
+    const completed = getCompletedStep();
+    const maxUnlocked = getMaxUnlockedStep();
 
-    const pending = DB.getPendingEvents();
-    if (pending.length === 0) {
-      showBanner('info', 'Outbox is already synced (0 pending events).');
-      return;
-    }
+    rail.innerHTML = STEPS.map((s) => {
+      const isDone = appState.activeLoan != null && s.num <= completed;
+      const isLocked = s.num > maxUnlocked;
+      const isActive = s.num === appState.activeStep;
+      const cls = [
+        'flow-step',
+        `track-${s.track}`,
+        isActive ? 'is-active' : '',
+        isDone ? 'is-done' : '',
+        isLocked ? 'is-locked' : ''
+      ].filter(Boolean).join(' ');
+      const numLabel = isDone ? '✓' : String(s.num).padStart(2, '0');
+      return `
+        <button type="button" class="${cls}" data-step-nav="${s.num}" ${isLocked ? 'disabled' : ''} aria-current="${isActive ? 'step' : 'false'}">
+          <span class="flow-num">${numLabel}</span>
+          <span class="flow-title">${escapeHtml(s.title)}</span>
+          <span class="flow-owner">${escapeHtml(s.owner)}</span>
+        </button>
+      `;
+    }).join('');
 
-    uiState.lastSyncBatch = pending.slice();
-    const batchKey = DB.uuidv4();
-    const res = await API.syncEvents(pending, batchKey);
-
-    if (res.ok) {
-      pending.forEach((ev) => DB.updateEventStatus(ev.idempotencyKey, 'SYNCED', res.data));
-      renderOutbox();
-      await refreshLoansAndBalances();
-      const processed = Number((res.data && res.data.processed_count) || 0);
-      const duplicates = Number((res.data && res.data.duplicate_count) || 0);
-      showBanner('success', `Synced ${pending.length} event(s) idempotently (Processed: ${processed}, Duplicates Ignored: ${duplicates}).`);
-    } else {
-      showBanner('error', `Sync failed (HTTP ${res.status}): ${(res.data && res.data.detail) || 'Unknown error'}`, true);
-    }
-  }
-
-  async function replaySync10x() {
-    clearAlerts();
-    if (DB.getNetworkMode() === 'offline') {
-      DB.setNetworkMode('online');
-      syncTopBar();
-    }
-
-    const batch = uiState.lastSyncBatch.length > 0 ? uiState.lastSyncBatch : DB.getOutbox().slice(-1);
-    if (batch.length === 0) {
-      showBanner('warning', 'Queue at least one loan or repayment event before running Replay Same Sync 10x.', true);
-      return;
-    }
-
-    let totalCreated = 0;
-    let totalIgnored = 0;
-    for (let i = 0; i < 10; i += 1) {
-      const res = await API.syncEvents(batch, batch[0].idempotencyKey);
-      if (res.ok && res.data) {
-        totalCreated += Number(res.data.processed_count || 0);
-        totalIgnored += Number(res.data.duplicate_count || 0);
-      }
-    }
-
-    uiState.replayDuplicates = 0; // 0 duplicate records created in DB!
-    renderOutbox();
-    await refreshLoansAndBalances();
-    showBanner(
-      'success',
-      `10x Replay Complete: 10 sync requests sent with identical Idempotency-Keys -> ${totalCreated} newly created, ${totalIgnored} idempotent replays ignored (0 duplicate loans).`
-    );
-  }
-
-  // --------------------------------------------------------------------------
-  // View 2: Underwriting, Strategy Hot-Swap, Maker-Checker SoD & Amortization
-  // --------------------------------------------------------------------------
-  async function refreshLoansAndBalances() {
-    const res = await API.listLoans();
-    if (!res.ok) return;
-    uiState.loans = res.data.loans || [];
-    const strat = res.data.strategy;
-    if (strat) {
-      $('active-strategy-badge').textContent = `Active Strategy: ${strat.activeStrategy} (${strat.version})`;
-      $('strategy-select').value = strat.activeStrategy;
-    }
-
-    renderLoanQueue();
-    renderDisburseAndRepaySelectors();
-    renderLoanBalances();
-  }
-
-  function renderLoanQueue() {
-    const tbody = $('loan-queue-body');
-    if (uiState.loans.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" class="empty-cell">No loans in underwriting queue.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = uiState.loans
-      .map((loan) => {
-        const statusCls =
-          loan.status === 'APPROVED' || loan.status === 'DISBURSED'
-            ? 'badge-emerald'
-            : loan.status === 'DECLINED'
-              ? 'badge-crimson'
-              : 'badge-amber';
-
-        const canApprove = loan.status === 'PENDING_APPROVAL';
-        return `
-          <tr>
-            <td class="num"><strong>${escapeHtml(loan.loanId)}</strong></td>
-            <td>${escapeHtml(loan.borrowerName)}<br><span class="field-hint">${escapeHtml(loan.groupId)} (${escapeHtml(loan.groupQuorum)})</span></td>
-            <td class="num">${formatUsd(loan.principal)}</td>
-            <td class="num">${Number(loan.dtiPercent).toFixed(1)}%<br><span class="field-hint">${escapeHtml(loan.strategyUsed)}</span></td>
-            <td class="mono-hash">${escapeHtml(loan.makerId)}</td>
-            <td><span class="badge ${statusCls}">${escapeHtml(loan.status)}</span></td>
-            <td>
-              <div class="inline-actions">
-                <button type="button" class="btn btn-secondary btn-sm js-rescore-btn" data-loan-id="${escapeHtml(loan.loanId)}">Re-Score DTI</button>
-                ${
-                  canApprove
-                    ? `<button type="button" class="btn btn-emerald btn-sm js-approve-btn" data-loan-id="${escapeHtml(loan.loanId)}">Approve</button>
-                       <button type="button" class="btn btn-crimson btn-sm js-decline-btn" data-loan-id="${escapeHtml(loan.loanId)}">Decline</button>`
-                    : ''
-                }
-              </div>
-            </td>
-          </tr>
-        `;
-      })
-      .join('');
-  }
-
-  function renderDisburseAndRepaySelectors() {
-    const approved = uiState.loans.filter((l) => l.status === 'APPROVED');
-    const disburseSel = $('disburse-loan-select');
-    if (approved.length === 0) {
-      disburseSel.innerHTML = '<option value="">No APPROVED loans ready for disbursement</option>';
-    } else {
-      disburseSel.innerHTML = approved
-        .map((l) => `<option value="${escapeHtml(l.loanId)}">${escapeHtml(l.loanId)} &mdash; ${escapeHtml(l.borrowerName)} (${formatUsd(l.principal)})</option>`)
-        .join('');
-    }
-
-    const disbursed = uiState.loans.filter((l) => l.status === 'DISBURSED');
-    const repaySel = $('repay-loan-select');
-    if (disbursed.length === 0) {
-      repaySel.innerHTML = '<option value="">No DISBURSED loans available';
-    } else {
-      repaySel.innerHTML = disbursed
-        .map((l) => `<option value="${escapeHtml(l.loanId)}">${escapeHtml(l.loanId)} &mdash; ${escapeHtml(l.borrowerName)} (Bal: ${formatUsd(l.remainingBalance)})</option>`)
-        .join('');
-    }
-
-    const latestDisbursed = disbursed[0];
-    if (latestDisbursed && latestDisbursed.schedule && latestDisbursed.schedule.length > 0) {
-      renderAmortizationSchedule(latestDisbursed);
-    }
-  }
-
-  function renderAmortizationSchedule(loan) {
-    $('schedule-summary-badge').textContent = `${loan.loanId} · ${loan.scheduleType.toUpperCase()} · ${loan.termMonths} mo`;
-    const tbody = $('amortization-table-body');
-    tbody.innerHTML = loan.schedule
-      .map(
-        (row) => `
-        <tr>
-          <td class="num">${row.installment}</td>
-          <td class="num">${escapeHtml(row.dueDate)}</td>
-          <td class="num">${formatUsd(row.principal)}</td>
-          <td class="num">${formatUsd(row.interest)}</td>
-          <td class="num"><strong>${formatUsd(row.totalPayment)}</strong></td>
-          <td class="num">${formatUsd(row.remainingBalance)}</td>
-        </tr>
-      `
-      )
-      .join('');
-  }
-
-  async function handleStrategySwap() {
-    clearAlerts();
-    const strategy = $('strategy-select').value;
-    const res = await API.setActiveStrategy(strategy);
-    if (res.ok) {
-      $('active-strategy-badge').textContent = `Active Strategy: ${res.data.activeStrategy} (${res.data.version})`;
-      showBanner('success', `Scoring strategy hot-swapped to ${res.data.activeStrategy} (${res.data.version}) with zero downtime.`);
-    } else {
-      showBanner('error', `Failed to swap strategy (HTTP ${res.status}).`, true);
-    }
-  }
-
-  async function handleLoanActionClick(e) {
-    const rescoreBtn = e.target.closest('.js-rescore-btn');
-    const approveBtn = e.target.closest('.js-approve-btn');
-    const declineBtn = e.target.closest('.js-decline-btn');
-
-    if (rescoreBtn) {
-      clearAlerts();
-      const loanId = rescoreBtn.dataset.loanId;
-      const res = await API.scoreLoan(loanId);
-      if (res.ok) {
-        await refreshLoansAndBalances();
-        const scored = res.data || {};
-        showBanner(
-          'info',
-          `Authoritative DTI re-scored for ${loanId}: ${Number(scored.dti_ratio).toFixed(1)}% using ${scored.strategy_id} (v${scored.rule_version}) -> ${scored.verdict}.`
-        );
-      }
-    } else if (approveBtn || declineBtn) {
-      clearAlerts();
-      const btn = approveBtn || declineBtn;
-      const loanId = btn.dataset.loanId;
-      const decision = approveBtn ? 'APPROVED' : 'DECLINED';
-      const loan = uiState.loans.find((l) => l.loanId === loanId);
-      const res = await API.approveLoan(loanId, decision, loan ? loan.makerId : undefined);
-
-      if (res.status === 403) {
-        showBanner('error', res.data.detail || 'HTTP 403 Forbidden: Segregation of Duties violation.', true);
-        return;
-      }
-      if (res.ok) {
-        await refreshLoansAndBalances();
-        showBanner('success', `Loan ${loanId} ${decision} by Checker (${API.getActiveActor().userId}).`);
-      } else {
-        showBanner('error', (res.data && res.data.detail) || `Approval failed (HTTP ${res.status})`, true);
-      }
-    }
-  }
-
-  async function handleDisburseLoan() {
-    clearAlerts();
-    const loanId = $('disburse-loan-select').value;
-    if (!loanId) {
-      showBanner('warning', 'Select an APPROVED loan first.', true);
-      return;
-    }
-    const scheduleType = $('amort-type-select').value;
-    const res = await API.disburseLoan(loanId, scheduleType, DB.uuidv4());
-    if (res.ok) {
-      await refreshLoansAndBalances();
-      const refreshed = uiState.loans.find((l) => l.loanId === loanId);
-      if (refreshed) renderAmortizationSchedule(refreshed);
-      showBanner(
-        'success',
-        `Loan ${loanId} disbursed with dynamic ${res.data.schedule_type || scheduleType} amortization schedule (${res.data.installment_count || 0} installments).`
-      );
-    } else {
-      showBanner('error', (res.data && res.data.detail) || `Disbursement failed (HTTP ${res.status})`, true);
-    }
-  }
-
-  // --------------------------------------------------------------------------
-  // View 3: Repayment & Auto-Recon
-  // --------------------------------------------------------------------------
-  function renderLoanBalances() {
-    const disbursed = uiState.loans.filter((l) => l.status === 'DISBURSED');
-    const tbody = $('loan-balances-body');
-    if (disbursed.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" class="empty-cell">No active disbursed loans.</td></tr>';
-      return;
-    }
-    tbody.innerHTML = disbursed
-      .map(
-        (l) => `
-        <tr>
-          <td class="num"><strong>${escapeHtml(l.loanId)}</strong></td>
-          <td>${escapeHtml(l.borrowerName)}</td>
-          <td class="num">${formatUsd(l.disbursedAmount)}</td>
-          <td class="num">${formatUsd(l.paidAmount)}</td>
-          <td class="num"><strong>${formatUsd(l.remainingBalance)}</strong></td>
-        </tr>
-      `
-      )
-      .join('');
-  }
-
-  function renderReconBatches(batches) {
-    uiState.reconBatches = batches || uiState.reconBatches;
-    const tbody = $('recon-batches-body');
-    if (!uiState.reconBatches || uiState.reconBatches.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">Capture a repayment and click Run Auto-Reconcile Batch.</td></tr>';
-      return;
-    }
-    tbody.innerHTML = uiState.reconBatches
-      .map((b) => {
-        const status = String(b.status || 'pending').toLowerCase();
-        const cls =
-          status === 'matched'
-            ? 'badge-emerald'
-            : status === 'discrepancy'
-              ? 'badge-crimson'
-              : 'badge-amber';
-        const label = status.charAt(0).toUpperCase() + status.slice(1);
-        const matched = Number(b.matched_count || 0);
-        const discrepancies = Number(b.discrepancy_count || 0);
-        return `
-          <tr>
-            <td><strong>${escapeHtml(b.batch_ref || `BATCH-${b.batch_id}`)}</strong><br><span class="field-hint">#${escapeHtml(b.batch_id)}</span></td>
-            <td class="num">${matched + discrepancies} receipt(s)</td>
-            <td class="num">${formatUsd(b.total_collected)}</td>
-            <td class="num">${matched} matched</td>
-            <td class="num">${discrepancies} discrepancy</td>
-            <td><span class="badge ${cls}">${escapeHtml(label)}</span></td>
-          </tr>
-        `;
-      })
-      .join('');
-  }
-
-  async function handleRepaymentSubmit(e) {
-    e.preventDefault();
-    clearAlerts();
-    const loanId = $('repay-loan-select').value;
-    if (!loanId) {
-      showBanner('warning', 'No disbursed loan selected for repayment.', true);
-      return;
-    }
-
-    const payload = {
-      loanId,
-      installment: Number($('repay-installment-num').value),
-      amount: Number($('repay-amount').value),
-      method: $('repay-method').value,
-      receiptRef: $('repay-receipt').value.trim()
-    };
-
-    if (DB.getNetworkMode() === 'offline') {
-      const ev = await DB.appendEvent('REPAYMENT_CAPTURE', payload, API.getActiveActor().userId);
-      renderOutbox();
-      showBanner('warning', `Offline Mode: Repayment receipt ${payload.receiptRef} queued (${ev.idempotencyKey.slice(0, 8)}...). Sync in Field Edge or toggle Online.`);
-      return;
-    }
-
-    const res = await API.captureRepayment(payload, DB.uuidv4());
-    if (res.ok) {
-      showBanner('success', `Repayment ${payload.receiptRef} (${formatUsd(payload.amount)}) captured for ${loanId}. Run Auto-Reconcile Batch to match.`);
-    } else {
-      showBanner('error', (res.data && res.data.detail) || `Capture failed (HTTP ${res.status})`, true);
-    }
-  }
-
-  async function handleRunReconcile() {
-    clearAlerts();
-    if (DB.getNetworkMode() === 'offline') {
-      await syncPendingOutbox();
-    }
-    const res = await API.runReconciliation();
-    if (res.ok) {
-      renderReconBatches(res.data.batches || []);
-      await refreshLoansAndBalances();
-      showBanner('success', `Auto-Reconciliation Batch completed (${(res.data.batches || []).length} batch record(s)).`);
-    } else {
-      showBanner('error', `Reconciliation failed (HTTP ${res.status}).`, true);
-    }
-  }
-
-  // --------------------------------------------------------------------------
-  // View 4: Central Bank Audit
-  // --------------------------------------------------------------------------
-  async function refreshAuditLogs() {
-    const res = await API.getAuditLogs();
-    if (!res.ok) return;
-    uiState.auditLogs = res.data.logs || [];
-    $('audit-row-count').textContent = `${uiState.auditLogs.length} records`;
-
-    const tbody = $('audit-logs-body');
-    if (uiState.auditLogs.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="8" class="empty-cell">No audit logs loaded.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = uiState.auditLogs
-      .map((row) => {
-        const tampered = Boolean(row.tampered);
-        return `
-          <tr>
-            <td class="num">${row.seq}</td>
-            <td class="num">${escapeHtml(row.timestamp.slice(0, 19).replace('T', ' '))}</td>
-            <td>${escapeHtml(row.actorRole)}<br><span class="field-hint">${escapeHtml(row.actorId)}</span></td>
-            <td><strong>${escapeHtml(row.action)}</strong><br><span class="field-hint">${escapeHtml(row.details)}</span></td>
-            <td>${escapeHtml(row.entity)}</td>
-            <td class="mono-hash">${escapeHtml(row.prevHash.slice(0, 12))}&hellip;</td>
-            <td class="mono-hash">${escapeHtml(row.recordHash.slice(0, 12))}&hellip;</td>
-            <td><span class="badge ${tampered ? 'badge-crimson' : 'badge-emerald'}">${tampered ? 'TAMPERED' : 'LINKED'}</span></td>
-          </tr>
-        `;
-      })
-      .join('');
-  }
-
-  async function handleVerifyChain() {
-    clearAlerts();
-    await refreshAuditLogs();
-    const res = await API.verifyAuditChain();
-    const box = $('audit-chain-status-box');
-    const data = res.data || {};
-    if (res.ok && data.valid) {
-      box.className = 'alert-banner success';
-      const head = String(data.head_hash || '').slice(0, 16);
-      box.innerHTML = `<span><strong>CHAIN INTACT:</strong> ${escapeHtml(data.total_rows)} immutable audit record(s) verified; head ${escapeHtml(head)}&hellip;</span>`;
-    } else {
-      box.className = 'alert-banner error';
-      const detail =
-        data.reason ||
-        (data.broken_at != null ? `Chain broken at audit_id ${data.broken_at}` : `Hash mismatch (HTTP ${res.status})`);
-      box.innerHTML = `<span><strong>TAMPER DETECTED:</strong> ${escapeHtml(detail)}</span>`;
-    }
-  }
-
-  async function handleSimulateTamper() {
-    clearAlerts();
-    await API.simulateTamper();
-    await handleVerifyChain();
-  }
-
-  async function handleRestoreDemo() {
-    clearAlerts();
-    DB.clearOutbox();
-    await API.restoreDemo();
-    uiState.reconBatches = [];
-    uiState.replayDuplicates = 0;
-    renderOutbox();
-    renderReconBatches([]);
-    await refreshLoansAndBalances();
-    await refreshAuditLogs();
-    await handleVerifyChain();
-    showBanner('success', 'Clean demo state restored across Outbox, Loans, and Audit Ledger.');
-  }
-
-  function downloadFile(filename, content, mimeType) {
-    const blob = new Blob([content], { type: mimeType });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  }
-
-  async function handleExport(format) {
-    await refreshAuditLogs();
-    if (format === 'json') {
-      downloadFile('mfi_audit_logs.json', JSON.stringify(uiState.auditLogs, null, 2), 'application/json');
-    } else {
-      const header = 'seq,timestamp,actorRole,actorId,action,entity,details,prevHash,recordHash';
-      const rows = uiState.auditLogs.map((r) =>
-        [r.seq, r.timestamp, r.actorRole, r.actorId, r.action, r.entity, `"${String(r.details).replace(/"/g, '""')}"`, r.prevHash, r.recordHash].join(',')
-      );
-      downloadFile('mfi_audit_logs.csv', [header].concat(rows).join('\n'), 'text/csv');
-    }
-    showBanner('info', `Exported ${uiState.auditLogs.length} hash-chained audit record(s) as ${format.toUpperCase()}.`);
-  }
-
-  // --------------------------------------------------------------------------
-  // Bootstrap
-  // --------------------------------------------------------------------------
-  function init() {
-    $('role-select').addEventListener('change', (e) => {
-      API.setActiveRole(e.target.value);
-      syncTopBar();
-      showBanner('info', `Active Role switched to ${e.target.value} (${API.getActiveActor().userId}).`);
-    });
-
-    // Settings drawer open/close
-    $('settings-open-btn').addEventListener('click', openSettingsDrawer);
-
-    const drawerCloseBtn = $('settings-drawer').querySelector('.settings-drawer-close');
-    if (drawerCloseBtn) {
-      drawerCloseBtn.addEventListener('click', closeSettingsDrawer);
-    }
-    $('settings-backdrop').addEventListener('click', closeSettingsDrawer);
-
-    // Escape key to close drawer
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        closeSettingsDrawer();
-      }
-    });
-
-    // Theme choice buttons
-    document.querySelectorAll('.theme-choice-btn').forEach((btn) => {
+    rail.querySelectorAll('[data-step-nav]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const theme = btn.dataset.themeChoice;
-        applyTheme(theme);
-        // Update active state
-        document.querySelectorAll('.theme-choice-btn').forEach((b) => b.setAttribute('aria-pressed', 'false'));
-        btn.setAttribute('aria-pressed', 'true');
-      });
-    });
-
-    // WebP quality slider
-    const qualityInput = $('setting-webp-quality');
-    const qualityReadout = $('webp-quality-readout');
-    if (qualityInput) {
-      qualityInput.addEventListener('input', () => {
-        if (qualityReadout) {
-          qualityReadout.textContent = qualityInput.value;
-        }
-        // Re-compress the last processed photo with new quality
-        if (uiState.processedPhoto) {
-          const img = new Image();
-          img.src = uiState.processedPhoto.dataUrl;
-          img.onload = () => {
-            const canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            compressCanvasToWebp(canvas, uiState.processedPhoto.originalBytes);
-          };
+        const target = Number(btn.getAttribute('data-step-nav'));
+        if (target <= getMaxUnlockedStep()) {
+          showAlert('');
+          appState.activeStep = target;
+          renderActiveStep();
         }
       });
+    });
+  }
+
+  function renderLoanSelector() {
+    const sel = $('loan-selector');
+    const options = ['<option value="">New Loan (Step 1)</option>'];
+    appState.loans.forEach((l) => {
+      const comp = l.workflow ? l.workflow.completed_step : 0;
+      const label = `${l.loan_id} — ${l.borrower_name || 'Applicant'} ($${Number(l.principal_amount || 0).toFixed(0)} · ${comp}/12)`;
+      const selected = l.loan_id === appState.selectedLoanId ? 'selected' : '';
+      options.push(`<option value="${escapeHtml(l.loan_id)}" ${selected}>${escapeHtml(label)}</option>`);
+    });
+    sel.innerHTML = options.join('');
+  }
+
+  function renderFooterActions() {
+    const step = appState.activeStep;
+    const meta = STEPS[step - 1];
+    const actor = MfiApi.getActiveActor();
+    const completed = getCompletedStep();
+    const isCompletedStep = appState.activeLoan != null && step <= completed;
+    const isRejected = appState.activeLoan && appState.activeLoan.workflow && appState.activeLoan.workflow.outcome === 'rejected';
+    const nextMeta = STEPS[step];
+
+    $('btn-back').disabled = step <= 1;
+
+    const btnPrimary = $('btn-next');
+    const btnSecondary = $('btn-secondary-action');
+
+    btnPrimary.disabled = false;
+    btnSecondary.hidden = true;
+    btnSecondary.onclick = null;
+    btnPrimary.onclick = null;
+
+    if (isCompletedStep) {
+      if (step < 12 && !isRejected) {
+        btnPrimary.textContent = `Next: ${nextMeta.title} →`;
+        btnPrimary.onclick = () => {
+          showAlert('');
+          appState.activeStep = step + 1;
+          renderActiveStep();
+        };
+      } else {
+        btnPrimary.textContent = isRejected ? 'Application Rejected' : 'Lifecycle Completed';
+        btnPrimary.disabled = true;
+      }
+
+      if (step > 1 && actor.role === meta.owner && !isRejected) {
+        btnSecondary.hidden = false;
+        btnSecondary.textContent = `Update Step ${step}`;
+        btnSecondary.onclick = () => handleStepSubmit();
+      }
+      return;
     }
 
-    // Auto-sync checkbox
-    const autoSyncInput = $('setting-auto-sync');
-    if (autoSyncInput) {
-      autoSyncInput.addEventListener('change', () => {
-        localStorage['mfi_auto_sync'] = autoSyncInput.checked ? 'true' : 'false';
-        // Update network toggle appearance
-        syncTopBar();
+    // Current actionable step
+    if (actor.role !== meta.owner) {
+      btnPrimary.textContent = `Switch to ${meta.owner} to Continue`;
+      btnPrimary.onclick = () => {
+        setRole(meta.owner);
+        showAlert(`Switched active role to ${meta.owner}. Ready to submit Step ${step}.`, 'success');
+      };
+
+      btnSecondary.hidden = false;
+      btnSecondary.textContent = `Submit as ${actor.role} (Test 403)`;
+      btnSecondary.onclick = () => handleStepSubmit();
+      return;
+    }
+
+    btnPrimary.textContent = step < 12
+      ? `Save & Next: ${nextMeta.title} →`
+      : 'Complete Lifecycle (Finish)';
+    btnPrimary.onclick = () => handleStepSubmit();
+  }
+
+  function populateStepForms() {
+    const loan = appState.activeLoan;
+    const wf = loan ? loan.workflow : null;
+    const sd = (wf && wf.stage_data) || {};
+
+    const s1 = sd.step_1 || {};
+    $('s1-channel').value = s1.channel || 'branch';
+    $('s1-branch').value = s1.branch_name || (loan && loan.borrower_province) || 'Phnom Penh Main Branch';
+    $('s1-principal').value = s1.principal_amount || (loan && loan.principal_amount) || 1500;
+    $('s1-tenor').value = String(s1.term_months || (loan && loan.term_months) || 12);
+    $('s1-rate').value = s1.annual_interest_rate != null ? s1.annual_interest_rate : (loan && loan.annual_interest_rate) || 18;
+    $('s1-repay-type').value = s1.repayment_type || (loan && loan.repayment_type) || 'declining';
+    $('s1-purpose').value = s1.purpose || (loan && loan.purpose) || 'Agricultural equipment & working capital';
+
+    if (!loan) return;
+
+    const s2 = sd.step_2 || {};
+    $('s2-fullname').value = s2.full_name || loan.borrower_name || 'Sokha Chan';
+    $('s2-nid').value = s2.national_id || loan.borrower_national_id || `KH-${loan.loan_id.slice(-4)}-901`;
+    $('s2-phone').value = s2.phone || loan.borrower_phone || '+855 12 889 100';
+    $('s2-province').value = s2.province || loan.borrower_province || 'Kampong Cham';
+    $('s2-income').value = s2.monthly_income != null ? s2.monthly_income : (loan.borrower_monthly_income || 950);
+    $('s2-debt').value = s2.existing_monthly_debt != null ? s2.existing_monthly_debt : (loan.borrower_existing_debt || 40);
+
+    const s3 = sd.step_3 || {};
+    $('s3-cbc-score').value = s3.cbc_score || 725;
+    $('s3-cbc-status').value = s3.cbc_status || 'clear';
+    $('s3-aml').value = s3.aml_status || 'clear';
+    $('s3-blacklist').value = s3.blacklist_status || 'clear';
+    $('s3-decision').value = s3.decision || 'clear';
+    $('s3-notes').value = s3.notes || 'CBC, AML, and blacklist checks passed.';
+
+    const s4 = sd.step_4 || {};
+    const inc = s4.gross_monthly_income != null ? s4.gross_monthly_income : (loan.borrower_monthly_income || 650);
+    $('s4-income').value = inc;
+    $('s4-expenses').value = s4.monthly_expenses != null ? s4.monthly_expenses : Math.round(inc * 0.35);
+    $('s4-debt').value = s4.existing_monthly_debt != null ? s4.existing_monthly_debt : (loan.borrower_existing_debt || 40);
+    $('s4-strategy').value = s4.strategy_id || loan.strategy_id || 'StandardDTI';
+    updateStep4Preview();
+
+    const s5 = sd.step_5 || {};
+    const principal = Number(loan.principal_amount || 0);
+    const tier = principal <= 1500 ? 'Branch Checker (<= $1,500)' : principal <= 5000 ? 'Senior Checker ($1,501-$5,000)' : 'Credit Committee (> $5,000)';
+    $('s5-maker-id').textContent = (wf && wf.maker_id) || loan.maker_id || 'USR-MAKER-01';
+    $('s5-tier').textContent = s5.authority_tier || tier;
+    const score = loan.latest_score;
+    $('s5-metrics').textContent = s4.dscr != null ? `DSCR ${s4.dscr}x · DTI ${s4.dti_ratio}%` : (score ? `DTI ${score.dti_ratio}% (${score.verdict})` : 'Pending');
+    $('s5-decision').value = s5.decision || 'approved';
+    $('s5-comments').value = s5.comments || `Approved under ${tier}`;
+
+    const s6 = sd.step_6 || {};
+    $('s6-rate').value = s6.approved_rate != null ? s6.approved_rate : loan.annual_interest_rate;
+    $('s6-fee').value = s6.origination_fee_pct != null ? s6.origination_fee_pct : 1.5;
+    $('s6-repay-type').value = s6.repayment_type || loan.repayment_type || 'declining';
+    $('s6-contract-ref').value = s6.contract_ref || `CTR-${loan.loan_id}`;
+    $('s6-signed-date').value = s6.signed_date || todayIso();
+
+    const s7 = sd.step_7 || {};
+    $('s7-asset-type').value = s7.asset_type || 'Land Title / Hard Title';
+    $('s7-valuation').value = s7.valuation_amount || Math.round(principal * 1.5);
+    $('s7-title-ref').value = s7.title_ref || `TITLE-${loan.loan_id}`;
+    $('s7-lien').value = s7.lien_status || 'perfected';
+
+    const s8 = sd.step_8 || {};
+    $('s8-fc-acc').value = s8.flexcube_account_no || `FC-${loan.loan_id}`;
+    $('s8-gl-code').value = s8.gl_product_code || 'MFI-GL-101';
+    $('s8-branch').value = s8.booking_branch || '001-HQ';
+    $('s8-value-date').value = s8.value_date || todayIso();
+
+    const s9 = sd.step_9 || {};
+    $('s9-channel').value = s9.disbursement_channel || 'BANK_TRANSFER';
+    $('s9-ref').value = s9.transfer_ref || `TXN-${loan.loan_id}`;
+    $('s9-date').value = s9.disbursement_date || todayIso();
+    $('s9-repay-type').value = s9.repayment_type || loan.repayment_type || 'declining';
+    renderStep9Schedule(loan);
+
+    renderStep10Schedule(loan);
+
+    const s11 = sd.step_11 || {};
+    const overdueCount = (loan.schedule || []).filter((r) => r.status === 'overdue').length;
+    $('s11-dpd').value = s11.days_past_due != null ? s11.days_past_due : (overdueCount > 0 ? 95 : 0);
+    $('s11-class').value = s11.classification || (overdueCount > 0 ? 'LOSS_NPL' : 'PERFORMING');
+    $('s11-notes').value = s11.notes || 'Portfolio aging and provisioning reviewed.';
+    $('s11-outstanding').textContent = `$${Number(loan.remaining_principal || 0).toFixed(2)}`;
+    updateStep11Preview();
+
+    const s12 = sd.step_12 || {};
+    $('s12-status').textContent = String(loan.status).toUpperCase();
+    $('s12-outcome').textContent = wf ? wf.outcome : 'in_progress';
+    $('s12-completed').textContent = `${wf ? wf.completed_step : 0} / 12`;
+    $('s12-resolution').value = s12.resolution || (loan.status === 'defaulted' ? 'recover_enforce' : 'close_release');
+    $('s12-ref').value = s12.lien_release_ref || `REL-${loan.loan_id}`;
+    $('s12-recovery').value = s12.recovery_amount || 0;
+    $('s12-notes').value = s12.notes || 'Final lifecycle closure verified by Checker.';
+  }
+
+  function updateStep4Preview() {
+    const inc = Number($('s4-income').value || 0);
+    const exp = Number($('s4-expenses').value || 0);
+    const debt = Number($('s4-debt').value || 0);
+    const net = Math.max(0, inc - exp);
+    $('s4-net-cf').textContent = `$${net.toFixed(2)}`;
+    const loan = appState.activeLoan;
+    const principal = loan ? Number(loan.principal_amount || 0) : 1500;
+    const tenor = loan ? Number(loan.term_months || 12) : 12;
+    const estInstallment = (principal * 1.1) / Math.max(1, tenor);
+    const totalService = debt + estInstallment;
+    const dscr = totalService > 0 ? net / totalService : 0;
+    const dti = inc > 0 ? (totalService / inc) * 100 : 0;
+    $('s4-dscr').textContent = `${dscr.toFixed(2)}x`;
+    $('s4-dti').textContent = `${dti.toFixed(1)}%`;
+  }
+
+  function updateStep11Preview() {
+    const dpd = Math.max(0, Number($('s11-dpd').value || 0));
+    let bucket = 'Current (0 days)';
+    let pct = 1;
+    if (dpd > 90) { bucket = '90+ Days (NPL)'; pct = 100; }
+    else if (dpd > 60) { bucket = '61–90 Days Past Due'; pct = 50; }
+    else if (dpd > 30) { bucket = '31–60 Days Past Due'; pct = 25; }
+    else if (dpd > 0) { bucket = '1–30 Days Past Due'; pct = 5; }
+    $('s11-bucket').textContent = bucket;
+    $('s11-prov-pct').textContent = `${pct}%`;
+  }
+
+  function renderStep9Schedule(loan) {
+    const wrap = $('s9-schedule-wrap');
+    const body = $('s9-schedule-body');
+    const rows = (loan && loan.schedule) || [];
+    if (!rows.length) {
+      wrap.hidden = true;
+      return;
+    }
+    wrap.hidden = false;
+    body.innerHTML = rows.slice(0, 6).map((r) => `
+      <tr>
+        <td class="num">${r.installment_no}</td>
+        <td>${escapeHtml(r.due_date)}</td>
+        <td class="num">$${Number(r.principal_component).toFixed(2)}</td>
+        <td class="num">$${Number(r.interest_component).toFixed(2)}</td>
+        <td class="num">$${Number(r.installment_amount).toFixed(2)}</td>
+        <td class="num">$${Number(r.balance_after).toFixed(2)}</td>
+      </tr>
+    `).join('') + (rows.length > 6 ? `<tr><td colspan="6" class="empty-cell">...and ${rows.length - 6} more installments</td></tr>` : '');
+  }
+
+  function renderStep10Schedule(loan) {
+    $('s10-total-payable').textContent = `$${Number(loan.total_payable || 0).toFixed(2)}`;
+    $('s10-total-paid').textContent = `$${Number(loan.total_paid || 0).toFixed(2)}`;
+    $('s10-outstanding').textContent = `$${Number(loan.outstanding_balance || 0).toFixed(2)}`;
+    const rows = loan.schedule || [];
+    const nextUnpaid = rows.find((r) => r.status !== 'paid');
+    if (nextUnpaid) {
+      $('s10-inst-no').value = nextUnpaid.installment_no;
+      $('s10-amount').value = (Number(nextUnpaid.installment_amount) - Number(nextUnpaid.paid_amount)).toFixed(2);
+    }
+    $('s10-schedule-body').innerHTML = rows.length
+      ? rows.map((r) => `
+        <tr>
+          <td class="num">${r.installment_no}</td>
+          <td>${escapeHtml(r.due_date)}</td>
+          <td class="num">$${Number(r.installment_amount).toFixed(2)}</td>
+          <td class="num">$${Number(r.paid_amount).toFixed(2)}</td>
+          <td><span class="badge ${r.status === 'paid' ? 'badge-emerald' : r.status === 'overdue' ? 'badge-crimson' : 'badge-neutral'}">${escapeHtml(r.status.toUpperCase())}</span></td>
+        </tr>
+      `).join('')
+      : '<tr><td colspan="5" class="empty-cell">No schedule generated yet. Complete Step 9 first.</td></tr>';
+  }
+
+  function renderActiveStep() {
+    const meta = STEPS[appState.activeStep - 1];
+    const header = $('step-card-header');
+    header.className = `dossier-header track-${meta.track}`;
+    $('step-kicker').textContent = `Step ${meta.num} of 12 · ${meta.track === 'risk' ? 'Business & Credit Risk' : 'Operations & Core Banking'}`;
+    $('step-title').textContent = meta.title;
+    $('step-subtitle').textContent = meta.sub;
+    $('step-owner-badge').textContent = `Owner: ${meta.owner}`;
+
+    document.querySelectorAll('.step-page').forEach((el) => {
+      el.hidden = Number(el.getAttribute('data-step')) !== appState.activeStep;
+    });
+
+    renderCaseStrip();
+    renderFlowchartBar();
+    renderRoleGuard();
+    populateStepForms();
+    renderFooterActions();
+  }
+
+  async function refreshLoans(selectId, { startNew = false } = {}) {
+    appState.loans = await MfiApi.listLifecycleLoans();
+    if (startNew) {
+      appState.selectedLoanId = null;
+      appState.activeLoan = null;
+      appState.activeStep = 1;
+    } else if (selectId) {
+      appState.selectedLoanId = selectId;
+      appState.activeLoan = appState.loans.find((l) => l.loan_id === selectId) || null;
+      appState.activeStep = appState.activeLoan && appState.activeLoan.workflow
+        ? Number(appState.activeLoan.workflow.current_step || 1)
+        : 1;
+    } else {
+      appState.selectedLoanId = null;
+      appState.activeLoan = null;
+      appState.activeStep = 1;
+    }
+    renderLoanSelector();
+    renderActiveStep();
+  }
+
+  function validateVisibleStep() {
+    const activePage = document.querySelector(`.step-page[data-step="${appState.activeStep}"]`);
+    if (!activePage) return true;
+    const inputs = activePage.querySelectorAll('input, select, textarea');
+    for (const el of inputs) {
+      if (!el.checkValidity()) {
+        el.reportValidity();
+        return false;
+      }
+    }
+    return true;
+  }
+
+  async function handleStepSubmit() {
+    showAlert('');
+    if (!validateVisibleStep()) {
+      showAlert('Please complete all required fields before continuing.', 'warning');
+      return;
+    }
+    const step = appState.activeStep;
+    try {
+      let updated;
+      if (step === 1) {
+        updated = await MfiApi.submitStep1({
+          channel: $('s1-channel').value,
+          branch_name: $('s1-branch').value,
+          principal_amount: Number($('s1-principal').value),
+          term_months: Number($('s1-tenor').value),
+          annual_interest_rate: Number($('s1-rate').value),
+          repayment_type: $('s1-repay-type').value,
+          purpose: $('s1-purpose').value
+        });
+        await refreshLoans(updated.loan_id);
+        showAlert(`Step 1 saved (${updated.loan_id}). Ready for Step 2.`, 'success');
+      } else {
+        const loanId = appState.selectedLoanId;
+        if (!loanId) {
+          showAlert('Please complete Step 1 Origination first.', 'error');
+          return;
+        }
+        const payload = buildStepPayload(step);
+        updated = await MfiApi.submitStep(loanId, step, payload);
+        await refreshLoans(updated.loan_id);
+        showAlert(`Step ${step} (${STEPS[step - 1].title}) saved.`, 'success');
+      }
+    } catch (err) {
+      showAlert(err.message || 'Step submission failed.', 'error');
+    }
+  }
+
+  function buildStepPayload(step) {
+    switch (step) {
+      case 2:
+        return {
+          full_name: $('s2-fullname').value,
+          national_id: $('s2-nid').value,
+          phone: $('s2-phone').value,
+          province: $('s2-province').value,
+          monthly_income: Number($('s2-income').value),
+          existing_monthly_debt: Number($('s2-debt').value),
+          docs_verified: {
+            id_card: $('s2-doc-id').checked,
+            income_proof: $('s2-doc-income').checked,
+            residence_cert: $('s2-doc-residence').checked
+          },
+          consent_signed: $('s2-consent').checked
+        };
+      case 3:
+        return {
+          cbc_score: Number($('s3-cbc-score').value),
+          cbc_status: $('s3-cbc-status').value,
+          aml_status: $('s3-aml').value,
+          blacklist_status: $('s3-blacklist').value,
+          decision: $('s3-decision').value,
+          notes: $('s3-notes').value
+        };
+      case 4:
+        return {
+          gross_monthly_income: Number($('s4-income').value),
+          monthly_expenses: Number($('s4-expenses').value),
+          existing_monthly_debt: Number($('s4-debt').value),
+          strategy_id: $('s4-strategy').value
+        };
+      case 5:
+        return {
+          decision: $('s5-decision').value,
+          comments: $('s5-comments').value
+        };
+      case 6:
+        return {
+          approved_rate: Number($('s6-rate').value),
+          origination_fee_pct: Number($('s6-fee').value),
+          repayment_type: $('s6-repay-type').value,
+          contract_ref: $('s6-contract-ref').value,
+          signed_date: $('s6-signed-date').value,
+          borrower_accepted: $('s6-accepted').checked
+        };
+      case 7:
+        return {
+          asset_type: $('s7-asset-type').value,
+          valuation_amount: Number($('s7-valuation').value),
+          title_ref: $('s7-title-ref').value,
+          lien_status: $('s7-lien').value
+        };
+      case 8:
+        return {
+          flexcube_account_no: $('s8-fc-acc').value,
+          gl_product_code: $('s8-gl-code').value,
+          booking_branch: $('s8-branch').value,
+          value_date: $('s8-value-date').value
+        };
+      case 9:
+        return {
+          disbursement_channel: $('s9-channel').value,
+          transfer_ref: $('s9-ref').value,
+          disbursement_date: $('s9-date').value,
+          repayment_type: $('s9-repay-type').value
+        };
+      case 10:
+        return { action: 'complete_step', billing_cycle: 'Monthly EOD Batch' };
+      case 11:
+        return {
+          days_past_due: Number($('s11-dpd').value),
+          classification: $('s11-class').value,
+          notes: $('s11-notes').value
+        };
+      case 12:
+        return {
+          resolution: $('s12-resolution').value,
+          lien_release_ref: $('s12-ref').value,
+          recovery_amount: Number($('s12-recovery').value || 0),
+          notes: $('s12-notes').value
+        };
+      default:
+        return {};
+    }
+  }
+
+  async function runStep10Action(action) {
+    if (!appState.selectedLoanId) return;
+    showAlert('');
+    try {
+      const updated = await MfiApi.submitStep(appState.selectedLoanId, 10, {
+        action,
+        installment_no: Number($('s10-inst-no').value),
+        amount: Number($('s10-amount').value),
+        channel: $('s10-channel').value
       });
-      // Initialize state
-      localStorage['mfi_auto_sync'] = autoSyncInput.checked ? 'true' : 'false';
+      await refreshLoans(updated.loan_id);
+      appState.activeStep = 10;
+      renderActiveStep();
+      showAlert(`Repayment action '${action}' completed.`, 'success');
+    } catch (err) {
+      showAlert(err.message || 'Repayment action failed.', 'error');
     }
+  }
 
-    // Reset demo button
-    const resetDemoBtn = $('setting-reset-demo-btn');
-    if (resetDemoBtn) {
-      resetDemoBtn.addEventListener('click', handleRestoreDemo);
+  async function openAuditDrawer() {
+    $('audit-drawer').hidden = false;
+    await loadAuditTable();
+  }
+
+  function closeAuditDrawer() {
+    $('audit-drawer').hidden = true;
+  }
+
+  async function loadAuditTable() {
+    try {
+      const [verifyRes, bundle] = await Promise.all([
+        MfiApi.verifyAudit(),
+        MfiApi.exportAuditJson()
+      ]);
+      $('audit-summary').textContent = verifyRes.valid
+        ? `Chain valid (${verifyRes.total_rows} records · head ${String(verifyRes.head_hash || '').slice(0, 16)}...)`
+        : `Chain broken at seq ${verifyRes.broken_at_audit_id}: ${verifyRes.reason}`;
+
+      const rows = (bundle.records || []).slice(-30).reverse();
+      $('audit-tbody').innerHTML = rows.map((r) => `
+        <tr>
+          <td class="num">${r.audit_id}</td>
+          <td>${escapeHtml(r.actor_role)} (${escapeHtml(r.actor_id)})</td>
+          <td><strong>${escapeHtml(r.event_type)}</strong></td>
+          <td>${escapeHtml(r.entity_id || r.entity_type || '')}</td>
+          <td class="mono-hash">${escapeHtml((r.event_hash || '').slice(0, 16))}...</td>
+        </tr>
+      `).join('');
+    } catch (err) {
+      $('audit-summary').textContent = err.message || 'Failed to load audit chain.';
     }
+  }
 
-    // Network toggle
-    $('network-toggle-btn').addEventListener('click', () => {
-      const next = DB.getNetworkMode() === 'online' ? 'offline' : 'online';
-      DB.setNetworkMode(next);
-      syncTopBar();
-      showBanner('info', `Switched to ${next.toUpperCase()} mode.`);
+  function bindEvents() {
+    document.querySelectorAll('.role-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        showAlert('');
+        setRole(btn.getAttribute('data-role'));
+      });
     });
 
-    document.querySelectorAll('.nav-tab').forEach((tab) => {
-      tab.addEventListener('click', () => switchView(tab.dataset.view));
-    });
-
-    document.querySelectorAll('.tour-step-btn').forEach((btn) => {
-      btn.addEventListener('click', () => switchView(btn.dataset.targetView));
-    });
-
-    ['kyc-group-select', 'kyc-monthly-income', 'kyc-monthly-debt', 'kyc-loan-amount', 'kyc-term-months'].forEach((id) => {
-      $(id).addEventListener('input', updateGroupQuorumAndDti);
-      $(id).addEventListener('change', updateGroupQuorumAndDti);
-    });
-
-    $('collateral-photo-input').addEventListener('change', (e) => {
-      if (e.target.files && e.target.files[0]) {
-        handlePhotoUpload(e.target.files[0]);
+    $('loan-selector').addEventListener('change', async (e) => {
+      showAlert('');
+      const id = e.target.value;
+      if (!id) {
+        await refreshLoans(null, { startNew: true });
+      } else {
+        await refreshLoans(id);
       }
     });
 
-    $('generate-sample-photo-btn').addEventListener('click', generateSampleCollateralPhoto);
-    $('kyc-form').addEventListener('submit', handleKycSubmit);
-    $('sync-queue-btn').addEventListener('click', syncPendingOutbox);
-    $('replay-sync-btn').addEventListener('click', replaySync10x);
+    $('btn-new-loan').addEventListener('click', async () => {
+      setRole('Maker');
+      await refreshLoans(null, { startNew: true });
+      showAlert('Started a new loan application at Step 1 (Origination).', 'success');
+    });
 
-    $('apply-strategy-btn').addEventListener('click', handleStrategySwap);
-    $('refresh-loans-btn').addEventListener('click', refreshLoansAndBalances);
-    $('loan-queue-body').addEventListener('click', handleLoanActionClick);
-    $('disburse-loan-btn').addEventListener('click', handleDisburseLoan);
+    $('btn-back').addEventListener('click', () => {
+      if (appState.activeStep > 1) {
+        showAlert('');
+        appState.activeStep -= 1;
+        renderActiveStep();
+      }
+    });
 
-    $('repayment-form').addEventListener('submit', handleRepaymentSubmit);
-    $('run-recon-btn').addEventListener('click', handleRunReconcile);
+    $('s4-income').addEventListener('input', updateStep4Preview);
+    $('s4-expenses').addEventListener('input', updateStep4Preview);
+    $('s4-debt').addEventListener('input', updateStep4Preview);
+    $('s11-dpd').addEventListener('input', updateStep11Preview);
 
-    $('verify-chain-btn').addEventListener('click', handleVerifyChain);
-    $('tamper-btn').addEventListener('click', handleSimulateTamper);
-    $('restore-demo-btn').addEventListener('click', handleRestoreDemo);
-    $('export-csv-btn').addEventListener('click', () => handleExport('csv'));
-    $('export-json-btn').addEventListener('click', () => handleExport('json'));
+    $('s10-capture-btn').addEventListener('click', () => runStep10Action('capture'));
+    $('s10-pay-full-btn').addEventListener('click', () => runStep10Action('pay_full'));
+    $('s10-overdue-btn').addEventListener('click', () => runStep10Action('simulate_overdue'));
 
-    syncTopBar();
-    updateGroupQuorumAndDti();
-    renderOutbox();
-    hydrateKycReferenceData();
-    refreshLoansAndBalances();
+    $('btn-theme').addEventListener('click', () => {
+      const isDark = document.documentElement.dataset.theme === 'dark';
+      const nextTheme = isDark ? 'light' : 'dark';
+      document.documentElement.dataset.theme = nextTheme;
+      localStorage.setItem('mfi_theme', nextTheme);
+      $('btn-theme').textContent = `Theme: ${nextTheme === 'dark' ? 'Dark' : 'Light'}`;
+    });
+
+    $('btn-audit').addEventListener('click', openAuditDrawer);
+    $('btn-close-audit').addEventListener('click', closeAuditDrawer);
+    $('audit-drawer').addEventListener('click', (e) => {
+      if (e.target === $('audit-drawer')) closeAuditDrawer();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !$('audit-drawer').hidden) {
+        closeAuditDrawer();
+      }
+    });
+
+    $('audit-verify-btn').addEventListener('click', async () => {
+      const res = await MfiApi.verifyAudit();
+      $('audit-summary').textContent = res.valid
+        ? `Chain valid (${res.total_rows} rows · head ${res.head_hash.slice(0, 16)}...)`
+        : `Chain broken at seq ${res.broken_at_audit_id}: ${res.reason}`;
+    });
+    $('audit-tamper-btn').addEventListener('click', async () => {
+      await MfiApi.simulateTamper();
+      await loadAuditTable();
+    });
+    $('audit-reset-btn').addEventListener('click', async () => {
+      await MfiApi.resetDemo();
+      await refreshLoans(null, { startNew: true });
+      await loadAuditTable();
+    });
   }
 
-  document.addEventListener('DOMContentLoaded', init);
-})(window);
+  document.addEventListener('DOMContentLoaded', async () => {
+    const savedTheme = localStorage.getItem('mfi_theme');
+    if (savedTheme === 'dark' || savedTheme === 'light') {
+      document.documentElement.dataset.theme = savedTheme;
+      $('btn-theme').textContent = `Theme: ${savedTheme === 'dark' ? 'Dark' : 'Light'}`;
+    }
+    bindEvents();
+    setRole('Maker');
+    await refreshLoans(null, { startNew: true });
+  });
+})();
