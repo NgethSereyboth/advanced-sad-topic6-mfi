@@ -43,7 +43,7 @@ Rendered by `header()` and `sidebar()` in `ccm_system/frontend/js/app.js`:
 | **Currency Toggle** | `#currency` (`money()`) | Switches all monetary amounts between `USD` (`$`) and `KHR` (`៛` at `4,100 KHR/USD`), persisted in `localStorage` (`ccm.currency`). |
 | **Theme Toggle** | `#theme` | Toggles Light mode and Dark mode (`document.documentElement.dataset.theme = 'dark'`), persisted in `localStorage` (`ccm.theme`). |
 | **Sign Out** | `#logout` (`CCMApi.logout()`) | Calls `POST /api/v1/ccm/auth/logout`, deletes server session rows, removes `ccm.token` from `localStorage`, and returns to the login screen. |
-| **Sidebar Workspaces** | `[data-page]` (`NAV`) | Switches between the 7 workspaces: `dashboard`, `lifecycle`, `borrowers`, `offline`, `repayments`, `strategies`, `reports`. |
+| **Sidebar Workspaces** | `[data-page]` (`NAV`) | Switches between the 8 workspaces: `dashboard`, `lifecycle`, `borrowers`, `accounts`, `offline`, `repayments`, `strategies`, `reports`. |
 
 ---
 
@@ -65,8 +65,8 @@ Loaded via `GET /api/v1/ccm/dashboard/stats`:
   2. `Active Loans` — Count of loans with status `active` or `disbursed`.
   3. `Pending Approvals` — Count of loans with status `pending`.
   4. `PAR >30d %` — Portfolio-at-Risk ratio percentage.
-  5. `Borrowers` — Total borrower count in `tbl_borrowers`.
-  6. `Sync Queue` — Count of locally queued offline events in `CCMQueue.all()`.
+  5. `Authorized CASA` — Count of Checker-authorized customer bank accounts (`tbl_customer_accounts`).
+  6. `GL Postings` — Count of double-entry GL journal records (`tbl_gl_entries`).
 - **Branch Breakdown Table**: Lists `branch_id`, loan count, and total portfolio per branch.
 - **Recent Audit Events Table**: Displays the 6 most recent entries from `tbl_audit_logs` (`event_type`, `entity_id`, `actor_id`).
 
@@ -107,6 +107,13 @@ Implements the sequential Maker/Checker workflow with Segregation of Duties (SoD
 - **New Borrower (`#newBorrower`)**: Opens `modal()` with `full_name`, `national_id`, `phone`, `branch_id`, `monthly_income_usd`, `monthly_expense_usd` → `POST /api/v1/ccm/borrowers`.
 - **Verify KYC (`.verify-kyc`)**: Shown for borrowers whose `kyc_status !== 'verified'`; sends `PATCH /api/v1/ccm/borrowers/{borrower_id}/kyc` with `{ kyc_status: 'verified' }`.
 - **Create Group (`#newGroup`)**: Opens `modal()` with `group_name`, `branch_id` → `POST /api/v1/ccm/groups`.
+
+### Workspace 3B: Bank Accounts (`accountsView()` — FLEXCUBE `STDCUSAC`)
+Manages Customer Settlement & CASA Bank Accounts linked to loans:
+- **Open Bank Account (STDCUSAC) (`#newAccountBtn`)**: Maker opens a `SAV_KH`, `LOAN_SETTLE`, or `CUR_USD` account for any borrower/CIF with currency (`USD`/`KHR`), opening balance, nominee details, and standing instruction (`auto-debit`), starting as `Unauthorized`.
+- **Authorize Account (`.auth-acc`)**: Checker-only (`POST /api/v1/ccm/accounts/{account_id}/authorize`) with SoD enforcement (`checker != maker`).
+- **Deposit +$100 (`.dep-acc`)**: Deposits funds into an `Authorized` + `Active` CASA account (`POST /api/v1/ccm/accounts/{account_id}/deposit`) and posts a `DEPO` GL entry.
+- **Verify for Loan (`.ver-acc`)**: Calls `GET /api/v1/ccm/accounts/{account_no}/verify` to confirm account existence, owner match, `Authorized` & `Active` status, and `Authorized` CIF.
 
 ### Workspace 4: Offline Sync Queue (`offlineView()`)
 Demonstrates field-officer offline capture and idempotent server synchronization:

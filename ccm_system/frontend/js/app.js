@@ -2,20 +2,20 @@
   const root = document.querySelector('#root');
   const KHR_RATE = 4100;
   const STEPS = [
-    { no: 1, slug: '1-origination', title: 'Origination & Application', owner: 'maker', track: 'business_credit' },
-    { no: 2, slug: '2-kyc', title: 'KYC & Document Verification', owner: 'maker', track: 'business_credit' },
-    { no: 3, slug: '3-bureau-aml', title: 'CBC Bureau & AML Screening', owner: 'checker', track: 'business_credit' },
-    { no: 4, slug: '4-appraisal', title: 'Credit Appraisal & Scoring', owner: 'maker', track: 'business_credit' },
-    { no: 5, slug: '5-approval', title: 'Credit Decision & Approval', owner: 'checker', track: 'business_credit' },
-    { no: 6, slug: '6-offer-agreement', title: 'Offer & Loan Agreement', owner: 'maker', track: 'business_credit' },
-    { no: 7, slug: '7-collateral', title: 'Collateral Perfection', owner: 'maker', track: 'business_credit' },
-    { no: 8, slug: '8-booking', title: 'FLEXCUBE Account Booking', owner: 'checker', track: 'operations_core' },
-    { no: 9, slug: '9-disbursement', title: 'Disbursement & Schedule', owner: 'checker', track: 'operations_core' },
-    { no: 10, slug: '10-repayment', title: 'Repayment Collection', owner: 'maker', track: 'operations_core' },
-    { no: 11, slug: '11-monitoring', title: 'DPD Aging & NPL Monitoring', owner: 'checker', track: 'operations_core' },
-    { no: 12, slug: '12-close-recover', title: 'Closure & Collateral Release', owner: 'checker', track: 'operations_core' }
+    { no: 1, slug: '1-origination', title: 'Origination & Application', owner: 'maker', swimlane: 'Relationship Manager', track: 'business_credit' },
+    { no: 2, slug: '2-kyc', title: 'KYC & CIF Synchronization', owner: 'maker', swimlane: 'Relationship Manager', track: 'business_credit' },
+    { no: 3, slug: '3-bureau-aml', title: 'CBC Bureau & AML Screening', owner: 'checker', swimlane: 'Credit Analyst & Compliance', track: 'business_credit' },
+    { no: 4, slug: '4-appraisal', title: 'Credit Appraisal & Credit Memo', owner: 'maker', swimlane: 'Credit Analyst & Compliance', track: 'business_credit' },
+    { no: 5, slug: '5-approval', title: 'Credit Decision (Approve / Decline)', owner: 'checker', swimlane: 'Credit Committee', track: 'business_credit' },
+    { no: 6, slug: '6-offer-agreement', title: 'Offer & Loan Agreement', owner: 'maker', swimlane: 'Loan Ops & Legal', track: 'business_credit' },
+    { no: 7, slug: '7-collateral', title: 'Collateral Set-up (Title, Lien)', owner: 'maker', swimlane: 'Loan Ops & Legal', track: 'business_credit' },
+    { no: 8, slug: '8-booking', title: 'FLEXCUBE Loan Booking & Account Link', owner: 'checker', swimlane: 'FLEXCUBE Core Banking', track: 'operations_core' },
+    { no: 9, slug: '9-disbursement', title: 'CP Check, Disbursement & GL Entries', owner: 'checker', swimlane: 'Loan Ops / FLEXCUBE', track: 'operations_core' },
+    { no: 10, slug: '10-repayment', title: 'Repayment & EOD Allocation', owner: 'maker', swimlane: 'FLEXCUBE Core Banking', track: 'operations_core' },
+    { no: 11, slug: '11-monitoring', title: 'DPD Aging & NBC Provisioning', owner: 'checker', swimlane: 'Credit Analyst & Compliance', track: 'operations_core' },
+    { no: 12, slug: '12-close-recover', title: 'Close & Release Collateral / Recover', owner: 'checker', swimlane: 'Loan Ops, Legal & Recovery', track: 'operations_core' }
   ];
-  const NAV = ['dashboard', 'lifecycle', 'borrowers', 'offline', 'repayments', 'strategies', 'reports'];
+  const NAV = ['dashboard', 'lifecycle', 'borrowers', 'accounts', 'offline', 'repayments', 'strategies', 'reports'];
 
   let page = 'dashboard';
   let user = null;
@@ -26,6 +26,8 @@
   let selectedLoanId = '';
   let stepIdx = 0;
   let borrowers = [];
+  let accounts = [];
+  let glEntries = [];
   let groups = [];
   let repayments = [];
   let strategiesData = { strategies: [], rules: [] };
@@ -69,9 +71,11 @@
 
   async function load() {
     if (!user) return;
-    const [s, b, l, g, r, br, st, rep, al, av] = await Promise.allSettled([
+    const [s, b, a, gl, l, g, r, br, st, rep, al, av] = await Promise.allSettled([
       CCMApi.get('/dashboard/stats'),
       CCMApi.get('/borrowers'),
+      CCMApi.get('/accounts'),
+      CCMApi.get('/gl/entries'),
       CCMApi.get('/lifecycle/loans'),
       CCMApi.get('/groups'),
       CCMApi.get('/repayments'),
@@ -83,6 +87,8 @@
     ]);
     stats = s.status === 'fulfilled' ? s.value : {};
     borrowers = b.status === 'fulfilled' ? (b.value || []) : [];
+    accounts = a.status === 'fulfilled' ? (a.value || []) : [];
+    glEntries = gl.status === 'fulfilled' ? (gl.value || []) : [];
     loans = l.status === 'fulfilled' ? (l.value || []) : [];
     groups = g.status === 'fulfilled' ? (g.value || []) : [];
     repayments = r.status === 'fulfilled' ? (r.value || []) : [];
@@ -123,8 +129,8 @@
       ['Active Loans', String(stats.active_loans ?? 0)],
       ['Pending Approvals', String(stats.pending_approvals ?? 0)],
       ['PAR >30d %', `${stats.par_ratio_pct ?? 0}%`],
-      ['Borrowers', String(stats.borrowers_count ?? borrowers.length)],
-      ['Sync Queue', String(CCMQueue.all().length)]
+      ['Authorized CASA', String(stats.authorized_accounts_count ?? accounts.filter(x => x.auth_status === 'Authorized').length)],
+      ['GL Postings', String(stats.gl_entries_count ?? glEntries.length)]
     ];
     const brRows = (stats.branch_breakdown || []).map(x =>
       `<tr><td>${esc(x.branch_id)}</td><td class="num">${x.loans || 0}</td><td class="num">${money(x.portfolio_usd || 0)}</td></tr>`
@@ -132,7 +138,7 @@
     const audRows = (stats.recent_audit || []).slice(0, 6).map(x =>
       `<tr><td class="mono">${esc(x.event_type)}</td><td>${esc(x.entity_id)}</td><td>${esc(x.actor_id)}</td></tr>`
     ).join('');
-    return `<div class="eyebrow">Portfolio overview · ${currency}</div><h1>${CCM_I18N.t('dashboard')}</h1>
+    return `<div class="eyebrow">Portfolio overview · ${currency} · NBC & FLEXCUBE</div><h1>${CCM_I18N.t('dashboard')}</h1>
       <div class="grid kpis">${kpis.map(([a, b]) => `<article class="card kpi"><label>${a}</label><strong>${esc(b)}</strong></article>`).join('')}</div>
       <div class="grid two">
         ${table('Branch breakdown', ['Branch', 'Loans', `Portfolio (${currency})`], brRows)}
@@ -140,47 +146,85 @@
       </div>`;
   }
 
-  function stepFormHtml(step, l, b) {
+  function stepFormHtml(step, l, b, loanAccs) {
     const n = step.no;
     if (n === 1) {
-      const brOpts = borrowers.map(x => [x.borrower_id, `${x.full_name} (${x.borrower_id})`]);
+      const brOpts = borrowers.map(x => [x.borrower_id, `${x.full_name} (CIF ${x.cif_no || '—'})`]);
+      const accOpts = [['', '— Link at Step 8 (or select CASA now) —'], ...accounts.map(a => [a.account_no, `${a.account_no} · ${a.customer_name || a.borrower_id} (${a.auth_status})`])];
       const strats = (strategiesData.strategies?.length ? strategiesData.strategies : ['StandardDTI', 'GroupGuaranteeDTI', 'SeasonalCashFlowDTI']).map(s => [s, s]);
       return formFields([
-        selectField('Borrower', 'borrower_id', brOpts, l.borrower_id || ''),
+        selectField('Borrower / CIF', 'borrower_id', brOpts, l.borrower_id || ''),
         field('Amount (USD)', 'amount_usd', l.amount_usd || 1200, 'number'),
         field('Term (months)', 'term_months', l.term_months || 12, 'number'),
-        field('Interest rate (%)', 'interest_rate_pct', l.interest_rate_pct || 18, 'number'),
+        field('Interest rate (%, NBC cap ≤18%)', 'interest_rate_pct', l.interest_rate_pct || 18, 'number', 'max="18" step="0.1"'),
         selectField('Repayment method', 'repayment_method', [['declining', 'Declining Balance'], ['flat', 'Flat Rate'], ['seasonal', 'Seasonal']], l.repayment_method || 'declining'),
-        selectField('Scoring strategy', 'scoring_strategy', strats, l.scoring_strategy || 'StandardDTI')
+        selectField('Scoring strategy', 'scoring_strategy', strats, l.scoring_strategy || 'StandardDTI'),
+        selectField('Settlement bank account (STDCUSAC)', 'settlement_account_no', accOpts, l.settlement_account_no || '')
       ]);
     }
     if (n === 4) {
       const estEmi = Math.round(((Number(l.amount_usd) || 1000) / (Number(l.term_months) || 12)) * 1.15);
       return formFields([
         field('Proposed monthly EMI (USD)', 'proposed_emi', estEmi, 'number'),
-        field('Appraisal notes', 'notes', 'Cash flow & household capacity verified')
+        field('Credit memo & cashflow notes', 'notes', 'Cash flow & household capacity verified')
       ]) + (l.dti_ratio != null ? `<p class="statusline" style="margin-top:10px">Current DTI: <strong>${l.dti_ratio}</strong> · DSCR: <strong>${l.dscr_ratio}</strong> · Risk Band: <strong>${esc(l.risk_band || '—')}</strong></p>` : '');
+    }
+    if (n === 5) {
+      return formFields([
+        selectField('Credit Committee Decision', 'decision', [['approve', 'Approve Loan'], ['decline', 'Decline & Send Notice']], 'approve'),
+        field('Decision / decline reason', 'decline_reason', l.decline_reason || 'Meets NBC & CCM credit policy')
+      ]);
+    }
+    if (n === 6) {
+      return formFields([
+        selectField('Customer accepted & signed offer', 'customer_accepted', [['true', 'Yes — Customer Signed'], ['false', 'No — Pending Signature']], 'true'),
+        field('Agreement reference / notes', 'notes', 'Loan offer & repayment schedule signed by customer')
+      ]);
     }
     if (n === 7) {
       return formFields([
-        selectField('Collateral type', 'collateral_type', [['land_title', 'Hard/Soft Land Title'], ['guarantee', 'Solidarity Group Guarantee'], ['chattel', 'Equipment / Chattel']], 'land_title'),
+        selectField('Collateral type', 'collateral_type', [['land_title', 'Hard/Soft Land Title (LMAP)'], ['guarantee', 'Solidarity Group Guarantee'], ['chattel', 'Equipment / Chattel']], 'land_title'),
         field('Valuation (USD)', 'valuation_usd', Math.round((Number(l.amount_usd) || 1000) * 1.5), 'number'),
-        field('Document reference', 'document_ref', 'DOC-KH-2026-01'),
-        selectField('Perfected', 'perfected', [['true', 'Yes — Perfected'], ['false', 'No']], 'true')
+        field('Lien / document reference', 'document_ref', 'DOC-KH-2026-01'),
+        selectField('Perfected', 'perfected', [['true', 'Yes — Lien Perfected'], ['false', 'No']], 'true')
+      ]);
+    }
+    if (n === 8) {
+      const accOpts = loanAccs.length
+        ? loanAccs.map(a => [a.account_no, `${a.account_no} · ${a.currency} · ${a.auth_status} (${money(a.balance_usd)})`])
+        : [['', '— No CASA account found for borrower (Open in Bank Accounts) —']];
+      return formFields([
+        selectField('Linked Settlement Bank Account (STDCUSAC)', 'settlement_account_no', accOpts, l.settlement_account_no || (loanAccs.find(a => a.auth_status === 'Authorized')?.account_no || '')),
+        field('FLEXCUBE booking notes', 'notes', 'Booked in FLEXCUBE CLDACCNT with Maker-Checker control')
+      ]) + (loanAccs.length ? `<div class="toolbar" style="margin-top:8px"><button type="button" class="btn quiet" id="verifyLinkBtn">Verify Settlement Account Link</button><span id="verifyLinkStatus" class="muted"></span></div>` : '');
+    }
+    if (n === 9) {
+      return formFields([
+        selectField('CP: KYC & CIF Verified', 'cp_kyc_ok', [['true', 'Verified'], ['false', 'Incomplete']], 'true'),
+        selectField('CP: Offer & Agreement Signed', 'cp_offer_signed', [['true', 'Verified'], ['false', 'Incomplete']], 'true'),
+        selectField('CP: Collateral Perfected', 'cp_collateral_perfected', [['true', 'Verified'], ['false', 'Incomplete']], 'true'),
+        selectField('CP: Settlement Bank Account Verified', 'cp_account_verified', [['true', 'Verified'], ['false', 'Incomplete']], 'true'),
+        field('Disbursement & GL notes', 'notes', 'All Conditions Precedent cleared; funds disbursed to linked CASA')
       ]);
     }
     if (n === 10) {
       return formFields([
         field('Installment #', 'installment_no', 1, 'number'),
         field('Amount (USD)', 'amount_usd', 100, 'number'),
-        selectField('Channel', 'channel', [['cash', 'Branch Cash'], ['wing', 'Wing / Mobile'], ['aba', 'ABA Bank']], 'wing'),
-        field('Reference #', 'reference_no', 'TXN-2026-001')
+        selectField('Channel', 'channel', [['casa_auto_debit', 'Linked CASA Auto-Debit'], ['bakong_khqr', 'Bakong KHQR'], ['wing', 'Wing / Mobile'], ['aba', 'ABA Bank'], ['cash', 'Branch Cash']], 'casa_auto_debit'),
+        field('Reference #', 'reference_no', 'TXN-KH-2026-001')
       ]);
+    }
+    if (n === 11) {
+      return formFields([
+        field('Days Past Due (DPD)', 'dpd_days', l.dpd_days ?? 0, 'number', 'min="0"'),
+        field('Monitoring & aging notes', 'notes', 'NBC 5-tier classification & impairment provisioning check')
+      ]) + `<p class="statusline" style="margin-top:10px">NBC Grade: <strong>${esc(l.nbc_classification || 'Normal')}</strong> · Provision: <strong>${l.provision_rate_pct ?? 1}% (${money(l.provision_amount_usd || 0)})</strong> · Interest in Suspense: <strong>${l.interest_in_suspense ? 'YES (NPL)' : 'NO'}</strong></p>`;
     }
     if (n === 12) {
       return formFields([
-        selectField('Final status', 'status', [['closed', 'Closed (Paid in Full)'], ['recovered', 'Recovered / Settled']], 'closed'),
-        field('Closure & collateral release notes', 'notes', 'All installments settled; collateral released')
+        selectField('Final status', 'status', [['closed', 'Closed (Paid in Full — Release Collateral)'], ['recovered', 'Recovered / Settled']], 'closed'),
+        field('Closure & collateral release notes', 'notes', 'All installments settled; collateral lien released')
       ]);
     }
     return formFields([
@@ -191,15 +235,17 @@
   function lifecycle() {
     const l = loanDetail?.loan || {};
     const b = loanDetail?.borrower || {};
+    const loanAccs = loanDetail?.accounts || [];
     const wf = loanDetail?.workflow || [];
     const schedules = loanDetail?.schedules || [];
+    const loanGl = loanDetail?.gl_entries || [];
     const step = STEPS[stepIdx];
     const wfRow = wf.find(w => w.step_no === step.no);
     const isCompleted = wfRow?.status === 'completed';
     const wrongOwner = step.owner === 'maker' ? 'uw.dara' : 'fco.sokha';
     const rightOwner = step.owner === 'maker' ? 'fco.sokha' : 'uw.dara';
 
-    return `<div class="eyebrow">MAKER / CHECKER · ${esc(l.loan_id || 'New Loan')} · ${esc(l.status || 'new')}</div>
+    return `<div class="eyebrow">BRED / FLEXCUBE 12-STEP WORKFLOW · ${esc(l.loan_id || 'New Loan')} · ${esc(l.status || 'new')}</div>
       <h1>${CCM_I18N.t('lifecycle')}</h1>
       <div class="toolbar">
         <select id="loanSelect" aria-label="Select loan">
@@ -208,6 +254,7 @@
         </select>
         <button type="button" class="btn primary" id="newLoanBtn">New Loan (Step 1)</button>
       </div>
+      ${l.status === 'declined' ? `<div class="card" style="border-color:var(--danger,#b91c1c);margin-bottom:14px"><strong>DECLINE NOTICE SENT TO CUSTOMER:</strong> ${esc(l.decline_reason || 'Declined at Credit Committee (Step 5)')}</div>` : ''}
       <div class="lifecycle">
         <div class="card rail">
           ${STEPS.map((s, i) => {
@@ -218,16 +265,16 @@
                 <span class="stepno">${s.no}</span>
                 <div>
                   <div class="step-title">${s.title}</div>
-                  <div class="step-meta">${s.owner.toUpperCase()} · ${esc(st)}</div>
+                  <div class="step-meta">${s.owner.toUpperCase()} · ${s.swimlane} · ${esc(st)}</div>
                 </div>
               </div>`;
           }).join('')}
         </div>
         <div class="card">
-          <div class="eyebrow">STEP ${step.no} / 12 · OWNER: ${step.owner.toUpperCase()} · STATUS: ${esc(wfRow?.status || 'pending').toUpperCase()}</div>
+          <div class="eyebrow">STEP ${step.no} / 12 · ${step.swimlane.toUpperCase()} · OWNER: ${step.owner.toUpperCase()} · STATUS: ${esc(wfRow?.status || 'pending').toUpperCase()}</div>
           <h2>${step.title}</h2>
-          ${selectedLoanId ? `<p class="statusline" style="margin-bottom:12px">Borrower: <strong>${esc(b.full_name || l.borrower_id)}</strong> · Principal: <strong>${money(l.amount_usd)}</strong> · FLEXCUBE: <strong class="mono">${esc(l.flexcube_account_no || '—')}</strong></p>` : ''}
-          <form id="stepForm">${stepFormHtml(step, l, b)}</form>
+          ${selectedLoanId ? `<p class="statusline" style="margin-bottom:12px">Borrower: <strong>${esc(b.full_name || l.borrower_id)}</strong> (CIF <strong class="mono">${esc(l.cif_no || b.cif_no || '—')}</strong>) · Principal: <strong>${money(l.amount_usd)}</strong> · Linked CASA: <strong class="mono">${esc(l.settlement_account_no || '—')}</strong> · FLEXCUBE: <strong class="mono">${esc(l.flexcube_account_no || '—')}</strong></p>` : ''}
+          <form id="stepForm">${stepFormHtml(step, l, b, loanAccs)}</form>
           <div class="toolbar" style="margin-top:16px">
             <button type="button" class="btn primary" id="submitStep">${step.no === 1 && !selectedLoanId ? 'Create Loan (Step 1)' : isCompleted ? `Re-submit Step ${step.no}` : `Submit Step ${step.no}`}</button>
             <button type="button" class="btn" id="nextStep">Next: ${STEPS[Math.min(stepIdx + 1, 11)].title} →</button>
@@ -235,27 +282,68 @@
             <button type="button" class="btn quiet" id="test403" data-wrong-user="${wrongOwner}">Test 403 (${wrongOwner})</button>
           </div>
           ${schedules.length ? `<div style="margin-top:18px">${table('Amortization schedule', ['#', 'Due Date', `Principal (${currency})`, `Interest (${currency})`, `Total (${currency})`, `Paid (${currency})`, 'Status'], schedules.map(s => `<tr><td>${s.installment_no}</td><td>${esc(s.due_date)}</td><td class="num">${money(s.principal_usd)}</td><td class="num">${money(s.interest_usd)}</td><td class="num">${money(s.total_due_usd)}</td><td class="num">${money(s.paid_usd)}</td><td><span class="badge">${esc(s.status)}</span></td></tr>`).join(''))}</div>` : ''}
+          ${loanGl.length ? `<div style="margin-top:18px">${table('FLEXCUBE Double-Entry GL Journal', ['Event', 'Debit GL', 'Credit GL', `Amount (${currency})`, 'Narration'], loanGl.map(g => `<tr><td class="mono">${esc(g.event_code)}</td><td class="mono">${esc(g.dr_gl_code)} ${esc(g.dr_gl_name)}</td><td class="mono">${esc(g.cr_gl_code)} ${esc(g.cr_gl_name)}</td><td class="num">${money(g.amount_usd)}</td><td>${esc(g.narration)}</td></tr>`).join(''))}</div>` : ''}
         </div>
       </div>`;
   }
 
   function borrowersView() {
-    const bRows = borrowers.map(x =>
-      `<tr><td>${esc(x.full_name)}</td><td class="mono">${esc(x.borrower_id)}</td><td>${esc(x.phone || '—')}</td><td>${esc(x.branch_id)}</td><td class="num">${money(x.monthly_income_usd)}</td><td><span class="badge">${esc(x.kyc_status)}</span></td><td>${x.kyc_status !== 'verified' ? `<button type="button" class="btn quiet verify-kyc" data-id="${esc(x.borrower_id)}">Verify KYC</button>` : '—'}</td></tr>`
-    ).join('');
+    const bRows = borrowers.map(x => {
+      const canAuth = x.auth_status !== 'Authorized';
+      return `<tr>
+        <td>${esc(x.full_name)}</td>
+        <td class="mono">${esc(x.cif_no || '—')}</td>
+        <td>${esc(x.customer_type || 'Individual')}</td>
+        <td>${esc(x.branch_id)}</td>
+        <td class="num">${money(x.monthly_income_usd)}</td>
+        <td><span class="badge">${esc(x.kyc_status)}</span></td>
+        <td><span class="badge">${esc(x.auth_status || 'Unauthorized')}</span></td>
+        <td>
+          ${x.kyc_status !== 'verified' ? `<button type="button" class="btn quiet verify-kyc" data-id="${esc(x.borrower_id)}">Verify KYC</button>` : ''}
+          ${canAuth ? `<button type="button" class="btn quiet auth-cif" data-id="${esc(x.borrower_id)}">Authorize CIF</button>` : '—'}
+        </td>
+      </tr>`;
+    }).join('');
     const gRows = groups.map(x =>
       `<tr><td>${esc(x.group_name)}</td><td class="mono">${esc(x.group_id)}</td><td>${esc(x.branch_id)}</td><td class="num">${x.member_count || 0}</td><td><span class="badge">${esc(x.status)}</span></td></tr>`
     ).join('');
-    return `<h1>${CCM_I18N.t('borrowers')}</h1>
+    return `<div class="eyebrow">FLEXCUBE STDCIF · CUSTOMER & CIF MAINTENANCE</div><h1>${CCM_I18N.t('borrowers')}</h1>
       <div class="toolbar">
-        <input id="search" placeholder="Search borrowers..." aria-label="Search borrowers">
-        <button type="button" class="btn primary" id="newBorrower">New Borrower</button>
+        <input id="search" placeholder="Search borrowers or CIF..." aria-label="Search borrowers">
+        <button type="button" class="btn primary" id="newBorrower">New Customer CIF (STDCIF)</button>
         <button type="button" class="btn" id="newGroup">Create Group</button>
       </div>
       <div class="grid two">
-        ${table('Borrower directory', ['Name', 'ID', 'Phone', 'Branch', `Income (${currency})`, 'KYC', 'Action'], bRows)}
+        ${table('Customer CIF Directory', ['Name', 'CIF No', 'Type', 'Branch', `Income (${currency})`, 'KYC', 'Auth', 'Action'], bRows)}
         ${table('Solidarity groups', ['Group Name', 'ID', 'Branch', 'Members', 'Status'], gRows)}
       </div>`;
+  }
+
+  function accountsView() {
+    const aRows = accounts.map(a => {
+      const canAuth = a.auth_status !== 'Authorized';
+      return `<tr>
+        <td class="mono">${esc(a.account_no)}</td>
+        <td class="mono">${esc(a.cif_no)}</td>
+        <td>${esc(a.customer_name || a.borrower_id)}</td>
+        <td>${esc(a.account_class)}</td>
+        <td>${esc(a.currency)}</td>
+        <td class="num">${money(a.balance_usd)}</td>
+        <td>${esc(a.nominee_name || '—')}</td>
+        <td>${a.standing_instruction ? 'Auto-Debit' : 'Manual'}</td>
+        <td><span class="badge">${esc(a.auth_status)}</span></td>
+        <td>
+          ${canAuth ? `<button type="button" class="btn quiet auth-acc" data-id="${esc(a.account_id)}">Authorize</button>` : `<button type="button" class="btn quiet dep-acc" data-id="${esc(a.account_id)}">+$100</button>`}
+          <button type="button" class="btn quiet ver-acc" data-no="${esc(a.account_no)}" data-bid="${esc(a.borrower_id)}">Verify</button>
+        </td>
+      </tr>`;
+    }).join('');
+    return `<div class="eyebrow">FLEXCUBE STDCUSAC · CUSTOMER ACCOUNTS MAINTENANCE</div><h1>${CCM_I18N.t('accounts')}</h1>
+      <div class="toolbar">
+        <input id="search" placeholder="Search account #, CIF, or customer..." aria-label="Search accounts">
+        <button type="button" class="btn primary" id="newAccountBtn">Open Bank Account (STDCUSAC)</button>
+      </div>
+      ${table('Customer Settlement & CASA Accounts', ['Account No', 'CIF No', 'Customer', 'Class', 'Ccy', `Balance (${currency})`, 'Nominee', 'SI', 'Auth', 'Actions'], aRows)}`;
   }
 
   function offlineView() {
@@ -289,6 +377,7 @@
         <article class="card">
           <h2>Active GoF Scoring Strategies</h2>
           <ul>${(strategiesData.strategies || []).map(s => `<li><strong>${esc(s)}</strong></li>`).join('')}</ul>
+          <p class="muted" style="margin-top:10px">NBC Prakas Ceiling: <strong>18.0% p.a. max</strong> enforced at Step 1 Origination.</p>
         </article>
         <article class="card">
           <h2>Credit Policy Thresholds (Admin / Committee)</h2>
@@ -305,8 +394,11 @@
 
   function reportsView() {
     const v = auditVerify || { valid: true, total_entries: 0, message: '' };
-    const logRows = auditLogs.slice().reverse().slice(0, 20).map(x =>
+    const logRows = auditLogs.slice().reverse().slice(0, 15).map(x =>
       `<tr><td class="num">${x.log_id}</td><td class="mono">${esc(x.event_type)}</td><td>${esc(x.entity_id)}</td><td>${esc(x.actor_id)}</td><td class="mono">${esc(String(x.entry_hash || '').slice(0, 14))}…</td></tr>`
+    ).join('');
+    const glRows = glEntries.slice(0, 15).map(g =>
+      `<tr><td class="mono">${esc(g.event_code)}</td><td class="mono">${esc(g.loan_id || g.account_no || '—')}</td><td class="mono">${esc(g.dr_gl_code)}</td><td class="mono">${esc(g.cr_gl_code)}</td><td class="num">${money(g.amount_usd)}</td></tr>`
     ).join('');
     const userRows = usersList.map(u =>
       `<tr><td class="mono">${esc(u.username)}</td><td>${esc(u.full_name)}</td><td>${esc(u.role)}</td><td>${esc(u.lifecycle_role)}</td><td>${esc(u.branch_id)}</td><td><span class="badge">${esc(u.status)}</span></td></tr>`
@@ -323,6 +415,9 @@
       </div>
       <div class="grid two">
         ${table('SHA-256 Hash-Chained Audit Log', ['#', 'Event', 'Entity', 'Actor', 'Entry Hash'], logRows)}
+        ${table('FLEXCUBE Double-Entry GL Journal', ['Event', 'Ref', 'Dr GL', 'Cr GL', `Amount (${currency})`], glRows)}
+      </div>
+      <div style="margin-top:16px">
         ${user.role === 'admin' ? table('User Management (Admin)', ['Username', 'Name', 'Role', 'Lifecycle', 'Branch', 'Status'], userRows) : `<article class="card"><h2>User Management</h2><p class="muted">Sign in as <strong>admin.kosal</strong> to manage users.</p></article>`}
       </div>`;
   }
@@ -331,6 +426,7 @@
     if (page === 'dashboard') return dashboard();
     if (page === 'lifecycle') return lifecycle();
     if (page === 'borrowers') return borrowersView();
+    if (page === 'accounts') return accountsView();
     if (page === 'offline') return offlineView();
     if (page === 'repayments') return repaymentsView();
     if (page === 'strategies') return strategiesView();
@@ -389,8 +485,18 @@
       await login(e.target.dataset.wrongUser, 'ccm2026');
       await submitStep(true);
     });
+    document.querySelector('#verifyLinkBtn')?.addEventListener('click', async () => {
+      const sel = document.querySelector('#stepForm [name="settlement_account_no"]')?.value;
+      const stEl = document.querySelector('#verifyLinkStatus');
+      if (!sel) { if (stEl) stEl.textContent = 'No account selected'; return; }
+      try {
+        const res = await CCMApi.get(`/accounts/${encodeURIComponent(sel)}/verify?borrower_id=${encodeURIComponent(loanDetail?.loan?.borrower_id || '')}`);
+        if (stEl) stEl.textContent = res.verified ? 'VERIFIED & AUTHORIZED' : `FAILED: ${res.reason}`;
+        toast(res.verified ? 'Settlement account verified' : `Verification failed: ${res.reason}`, !res.verified);
+      } catch (e) { toast(e.message, true); }
+    });
 
-    // Borrowers & groups
+    // Borrowers & CIF
     document.querySelector('#search')?.addEventListener('input', e => {
       const q = e.target.value.toLowerCase();
       document.querySelectorAll('tbody tr').forEach(r => { r.hidden = !r.textContent.toLowerCase().includes(q); });
@@ -398,13 +504,42 @@
     document.querySelectorAll('.verify-kyc').forEach(b => b.onclick = async () => {
       try { await CCMApi.patch(`/borrowers/${b.dataset.id}/kyc`, { kyc_status: 'verified' }); toast('KYC verified'); await load(); render(); } catch (e) { toast(e.message, true); }
     });
-    document.querySelector('#newBorrower')?.addEventListener('click', () => modal('New Borrower', [
-      field('Full name', 'full_name'), field('National ID', 'national_id'), field('Phone', 'phone'),
+    document.querySelectorAll('.auth-cif').forEach(b => b.onclick = async () => {
+      try { await CCMApi.post(`/borrowers/${b.dataset.id}/authorize`, {}); toast('CIF Authorized'); await load(); render(); } catch (e) { toast(e.message, true); }
+    });
+    document.querySelector('#newBorrower')?.addEventListener('click', () => modal('New Customer CIF (STDCIF)', [
+      selectField('Customer Type', 'customer_type', [['Individual', 'Individual'], ['Corporate', 'Corporate']]),
+      selectField('Category', 'customer_category', [['INDIV', 'INDIV'], ['SME', 'SME'], ['GROUP', 'GROUP']]),
+      field('Full name', 'full_name'), field('Nationality', 'nationality', 'KH'),
+      field('National ID / Passport', 'national_id'), field('Phone', 'phone'),
       field('Branch', 'branch_id', 'BR-PP'), field('Monthly income (USD)', 'monthly_income_usd', 800, 'number'), field('Monthly expense (USD)', 'monthly_expense_usd', 250, 'number')
     ], '/borrowers'));
     document.querySelector('#newGroup')?.addEventListener('click', () => modal('Create Solidarity Group', [
       field('Group name', 'group_name'), field('Branch', 'branch_id', 'BR-PP')
     ], '/groups'));
+
+    // Bank Accounts (STDCUSAC)
+    document.querySelector('#newAccountBtn')?.addEventListener('click', () => modal('Open Customer Bank Account (STDCUSAC)', [
+      selectField('Customer / CIF', 'borrower_id', borrowers.map(x => [x.borrower_id, `${x.full_name} (CIF ${x.cif_no || '—'})`])),
+      selectField('Account Class', 'account_class', [['SAV_KH', 'SAV_KH (Savings)'], ['LOAN_SETTLE', 'LOAN_SETTLE (Settlement)'], ['CUR_USD', 'CUR_USD (Current)']]),
+      selectField('Currency', 'currency', [['USD', 'USD'], ['KHR', 'KHR']]),
+      field('Opening Balance (USD)', 'opening_balance_usd', 250, 'number'),
+      field('Nominee Name', 'nominee_name', 'Family Nominee'),
+      field('Nominee Relationship', 'nominee_relationship', 'Spouse'),
+      selectField('Standing Instruction (Auto-Debit)', 'standing_instruction', [['true', 'Yes — Auto-Debit Enabled'], ['false', 'No']])
+    ], '/accounts'));
+    document.querySelectorAll('.auth-acc').forEach(b => b.onclick = async () => {
+      try { await CCMApi.post(`/accounts/${b.dataset.id}/authorize`, {}); toast('Bank account authorized'); await load(); render(); } catch (e) { toast(e.message, true); }
+    });
+    document.querySelectorAll('.dep-acc').forEach(b => b.onclick = async () => {
+      try { await CCMApi.post(`/accounts/${b.dataset.id}/deposit`, { amount_usd: 100 }); toast('Deposited $100 to CASA'); await load(); render(); } catch (e) { toast(e.message, true); }
+    });
+    document.querySelectorAll('.ver-acc').forEach(b => b.onclick = async () => {
+      try {
+        const res = await CCMApi.get(`/accounts/${encodeURIComponent(b.dataset.no)}/verify?borrower_id=${encodeURIComponent(b.dataset.bid)}`);
+        toast(res.verified ? `Account ${b.dataset.no} VERIFIED` : `Verification failed: ${res.reason}`, !res.verified);
+      } catch (e) { toast(e.message, true); }
+    });
 
     // Offline queue
     document.querySelector('#offlineToggle')?.addEventListener('click', () => { CCMApi.setOffline(!CCMApi.isOffline()); render(); });
@@ -423,7 +558,7 @@
       selectField('Loan', 'loan_id', loans.map(x => [x.loan_id, `${x.loan_id} (${money(x.amount_usd)})`]), selectedLoanId),
       field('Installment #', 'installment_no', 1, 'number'),
       field('Amount (USD)', 'amount_usd', 100, 'number'),
-      selectField('Channel', 'channel', [['cash', 'Cash'], ['wing', 'Wing'], ['aba', 'ABA']], 'wing')
+      selectField('Channel', 'channel', [['casa_auto_debit', 'CASA Auto-Debit'], ['bakong_khqr', 'Bakong KHQR'], ['wing', 'Wing'], ['aba', 'ABA'], ['cash', 'Cash']], 'wing')
     ], '/repayments'));
     document.querySelectorAll('.recon-btn').forEach(b => b.onclick = async () => {
       try { await CCMApi.post('/repayments/reconcile', { repayment_id: b.dataset.id }); toast('Repayment reconciled'); await load(); render(); } catch (e) { toast(e.message, true); }
@@ -461,7 +596,8 @@
       d.querySelector('form').onsubmit = e => { e.preventDefault(); resolve(Object.fromEntries(new FormData(e.target))); d.remove(); };
     });
     if (v) {
-      for (const k of ['monthly_income_usd', 'monthly_expense_usd', 'amount_usd', 'installment_no']) if (v[k] !== undefined) v[k] = Number(v[k]);
+      for (const k of ['monthly_income_usd', 'monthly_expense_usd', 'opening_balance_usd', 'amount_usd', 'installment_no']) if (v[k] !== undefined) v[k] = Number(v[k]);
+      if (v.standing_instruction !== undefined) v.standing_instruction = v.standing_instruction === 'true';
       try { await CCMApi.post(path, v); toast('Saved'); await load(); render(); } catch (e) { toast(e.message, true); }
     }
   }
@@ -470,10 +606,12 @@
     const step = STEPS[stepIdx];
     const form = document.querySelector('#stepForm');
     const body = form ? Object.fromEntries(new FormData(form)) : {};
-    for (const k of ['amount_usd', 'term_months', 'interest_rate_pct', 'proposed_emi', 'valuation_usd', 'installment_no']) {
+    for (const k of ['amount_usd', 'term_months', 'interest_rate_pct', 'proposed_emi', 'valuation_usd', 'installment_no', 'dpd_days']) {
       if (body[k] !== undefined && body[k] !== '') body[k] = Number(body[k]);
     }
-    if (body.perfected !== undefined) body.perfected = body.perfected === 'true';
+    for (const k of ['perfected', 'customer_accepted', 'cp_kyc_ok', 'cp_offer_signed', 'cp_collateral_perfected', 'cp_account_verified']) {
+      if (body[k] !== undefined) body[k] = body[k] === 'true';
+    }
 
     try {
       if (step.no === 1 && !selectedLoanId) {
@@ -482,8 +620,8 @@
         toast(`Created loan ${selectedLoanId}`);
       } else {
         if (!selectedLoanId) { toast('Select or create a loan first', true); return; }
-        await CCMApi.post(`/lifecycle/loans/${selectedLoanId}/steps/${step.slug}`, body);
-        toast(`Step ${step.no} (${step.title}) completed`);
+        const res = await CCMApi.post(`/lifecycle/loans/${selectedLoanId}/steps/${step.slug}`, body);
+        toast(res.status === 'declined' ? 'Loan declined — notice sent' : `Step ${step.no} (${step.title}) completed`);
       }
       await load();
       render();
