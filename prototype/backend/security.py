@@ -40,8 +40,26 @@ RBAC_MATRIX: dict[str, set[str]] = {
         "verify_audit", "read_audit", "view_dashboard", "simulate_tamper",
         "reset_demo",
     },
+    "maker": {
+        "lifecycle_read", "step_1_origination", "step_2_kyc", "step_4_appraisal",
+        "step_6_offer", "step_7_collateral", "step_10_repayment",
+        "read_borrowers", "read_strategies", "read_loans", "view_dashboard",
+        "verify_audit", "export_audit", "reset_demo",
+        "sync_events", "manage_groups", "score_loan", "capture_repayment", "reconcile",
+    },
+    "checker": {
+        "lifecycle_read", "step_3_bureau_aml", "step_5_approval", "step_8_booking",
+        "step_9_disbursement", "step_11_monitoring", "step_12_close_recover",
+        "read_borrowers", "read_strategies", "publish_strategy", "read_loans",
+        "view_dashboard", "approve_checker", "disburse",
+        "verify_audit", "export_audit", "simulate_tamper", "reset_demo",
+    },
     # Local prototype operator used only when no explicit role header is supplied.
     "demo_operator": {
+        "lifecycle_read", "step_1_origination", "step_2_kyc", "step_3_bureau_aml",
+        "step_4_appraisal", "step_5_approval", "step_6_offer", "step_7_collateral",
+        "step_8_booking", "step_9_disbursement", "step_10_repayment",
+        "step_11_monitoring", "step_12_close_recover",
         "sync_events", "read_borrowers", "manage_groups", "read_strategies",
         "publish_strategy", "score_loan", "approve_maker", "approve_checker",
         "disburse", "capture_repayment", "reconcile", "read_loans",
@@ -51,6 +69,10 @@ RBAC_MATRIX: dict[str, set[str]] = {
 }
 
 _ROLE_ALIASES = {
+    "maker": "maker",
+    "usr_maker_01": "maker",
+    "checker": "checker",
+    "usr_checker_02": "checker",
     "borrower": "rural_borrower",
     "rural_borrower": "rural_borrower",
     "client": "rural_borrower",

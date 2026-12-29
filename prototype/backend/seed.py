@@ -772,6 +772,35 @@ def seed_database(
         counter = {"repayments": 0}
         for spec in LOAN_SPECS:
             _seed_loan(conn, spec, counter)
+            loan_row = conn.execute(
+                "SELECT * FROM tbl_loans WHERE loan_id = ?", (spec["loan_id"],)
+            ).fetchone()
+            if loan_row is not None:
+                step_map = {
+                    "active": (10, 9, "in_progress"),
+                    "approved": (6, 5, "in_progress"),
+                    "pending": (5, 4, "in_progress"),
+                    "scored": (5, 4, "in_progress"),
+                }
+                cur_s, comp_s, outc = step_map.get(spec["final_status"], (2, 1, "in_progress"))
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO tbl_loan_workflow
+                        (loan_id, current_step, completed_step, maker_id, checker_id,
+                         outcome, stage_data_json, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, '{}', ?, ?)
+                    """,
+                    (
+                        spec["loan_id"],
+                        cur_s,
+                        comp_s,
+                        spec["maker_id"],
+                        spec.get("checker_id"),
+                        outc,
+                        stamp,
+                        stamp,
+                    ),
+                )
 
         summary_counts = {
             "groups": conn.execute("SELECT COUNT(*) AS c FROM tbl_groups").fetchone()["c"],

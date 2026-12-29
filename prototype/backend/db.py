@@ -15,6 +15,7 @@ SCHEMA_PATH = BACKEND_DIR / "schema.sql"
 DROP_ORDER = (
     "tbl_audit_logs",
     "tbl_sync_idempotency",
+    "tbl_loan_workflow",
     "tbl_repayments",
     "tbl_recon_batches",
     "tbl_amortization_schedules",

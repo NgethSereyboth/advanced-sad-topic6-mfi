@@ -1,0 +1,125 @@
+/* ==========================================================================
+   Editorial Banking Dossier Design Tokens
+   WCAG 2.1 AA Contrast Verified
+   ========================================================================== */
+
+:root {
+  color-scheme: light dark;
+
+  /* Core Surfaces (Light Mode — Warm Archival Paper) */
+  --bg-page: #F6F4EE;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EDEAE1;
+  --bg-inset: #E4E0D5;
+
+  /* Ink & Typography */
+  --ink-primary: #122320;
+  --ink-secondary: #3A4A47;
+  --ink-muted: #566663;
+  --ink-inverse: #F6F4EE;
+
+  /* Brand & Semantic Accents */
+  --topbar-bg: #122320;
+  --topbar-ink: #F6F4EE;
+  --topbar-muted: #B8CBC7;
+
+  --brand-primary: #0E6245;
+  --brand-primary-hover: #0A4D36;
+  --brand-tint: #E5F0EC;
+
+  --accent-amber: #B45309;
+  --accent-amber-bg: #FEF3E2;
+  --accent-amber-ink: #7C3806;
+
+  --status-emerald: #0E6245;
+  --status-emerald-bg: #E5F0EC;
+  --status-emerald-ink: #0A4D36;
+
+  --status-crimson: #991B1B;
+  --status-crimson-bg: #FDECEC;
+  --status-crimson-ink: #7F1D1D;
+
+  /* Flowchart Tracks (Indigo = Business & Credit Risk, Forest = Operations & Core Banking) */
+  --track-risk: #3B429F;
+  --track-risk-bg: #EEF0FA;
+  --track-risk-ink: #272C73;
+
+  --track-ops: #0E6245;
+  --track-ops-bg: #E5F0EC;
+  --track-ops-ink: #0A4D36;
+
+  /* Borders & Rules */
+  --border-hairline: #D5D0C3;
+  --border-strong: #9CA6A3;
+
+  /* Typography */
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Newsreader", "Georgia", serif;
+  --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  /* Type Scale */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+
+  /* Spacing Scale (4px base) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  /* Radii */
+  --radius-sm: 3px;
+  --radius-md: 5px;
+
+  /* Layout */
+  --max-width: 1320px;
+}
+
+[data-theme="dark"] {
+  --bg-page: #111615;
+  --bg-surface: #181F1D;
+  --bg-subtle: #1F2825;
+  --bg-inset: #27322E;
+
+  --ink-primary: #ECEAE3;
+  --ink-secondary: #B7C2BE;
+  --ink-muted: #8FA09B;
+  --ink-inverse: #111615;
+
+  --topbar-bg: #0C1110;
+  --topbar-ink: #ECEAE3;
+  --topbar-muted: #9DB0AA;
+
+  --brand-primary: #34A882;
+  --brand-primary-hover: #42BE95;
+  --brand-tint: #163027;
+
+  --accent-amber: #F59E0B;
+  --accent-amber-bg: #2C2111;
+  --accent-amber-ink: #FCD34D;
+
+  --status-emerald: #34D399;
+  --status-emerald-bg: #122B22;
+  --status-emerald-ink: #6EE7B7;
+
+  --status-crimson: #F87171;
+  --status-crimson-bg: #2D1616;
+  --status-crimson-ink: #FCA5A5;
+
+  --track-risk: #818CF8;
+  --track-risk-bg: #1E213D;
+  --track-risk-ink: #C7D2FE;
+
+  --track-ops: #34D399;
+  --track-ops-bg: #122B22;
+  --track-ops-ink: #6EE7B7;
+
+  --border-hairline: #2B3632;
+  --border-strong: #4A5A54;
+}

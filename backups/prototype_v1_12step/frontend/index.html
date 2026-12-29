@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MFI Credit Dossier — 12-Step Loan Lifecycle</title>
+  <link rel="stylesheet" href="/styles/tokens.css?v=2" />
+  <link rel="stylesheet" href="/styles/app.css?v=2" />
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to loan dossier</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-block">
+        <h1 class="brand-title">MFI Credit Dossier</h1>
+        <span class="brand-sub">12-Step Loan Lifecycle · Maker / Checker</span>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="control-group">
+          <span class="control-label">Active Role</span>
+          <div class="role-switcher" role="group" aria-label="Active User Role">
+            <button type="button" class="role-btn" data-role="Maker" aria-pressed="true">Maker</button>
+            <button type="button" class="role-btn" data-role="Checker" aria-pressed="false">Checker</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label for="loan-selector" class="control-label">Case</label>
+          <select id="loan-selector" class="loan-selector" aria-label="Select loan application">
+            <option value="">New Loan (Step 1)</option>
+          </select>
+        </div>
+
+        <button type="button" id="btn-new-loan" class="btn btn-topbar btn-sm">+ New Loan</button>
+        <button type="button" id="btn-audit" class="btn btn-topbar btn-sm">Audit Ledger</button>
+        <button type="button" id="btn-theme" class="btn btn-topbar btn-sm" aria-label="Toggle color theme">Theme: Light</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="workstation">
+    <!-- Left Rail: 12-Step Sequential Flowchart -->
+    <aside class="rail" aria-label="12-step loan lifecycle">
+      <div class="rail-header">
+        <h2 class="rail-title">Lifecycle Stages</h2>
+        <div class="track-legend">
+          <span class="legend-item"><span class="legend-bar risk"></span>Business &amp; Credit Risk (1–5, 11)</span>
+          <span class="legend-item"><span class="legend-bar ops"></span>Operations &amp; Core Banking (6–10, 12)</span>
+        </div>
+      </div>
+      <nav id="flowchart-bar" class="flowchart-rail" aria-label="Sequential workflow steps"></nav>
+    </aside>
+
+    <!-- Right Column: Active Case Strip & Stage Dossier -->
+    <section class="dossier-column" aria-live="polite">
+      <div id="case-strip" class="case-strip" hidden>
+        <div class="case-kv">
+          <span class="case-k">Loan ID</span>
+          <span id="cs-loan-id" class="case-v num">—</span>
+        </div>
+        <div class="case-kv">
+          <span class="case-k">Borrower</span>
+          <span id="cs-borrower" class="case-v">—</span>
+        </div>
+        <div class="case-kv">
+          <span class="case-k">Principal</span>
+          <span id="cs-principal" class="case-v num">—</span>
+        </div>
+        <div class="case-kv">
+          <span class="case-k">Tenor</span>
+          <span id="cs-tenor" class="case-v num">—</span>
+        </div>
+        <div class="case-kv">
+          <span class="case-k">Status</span>
+          <span id="cs-status" class="case-v">—</span>
+        </div>
+        <div class="case-kv">
+          <span class="case-k">Progress</span>
+          <span id="cs-progress" class="case-v num">—</span>
+        </div>
+      </div>
+
+      <div id="alert-region" class="alert-banner" role="status" hidden></div>
+
+      <article class="dossier-sheet">
+        <header id="step-card-header" class="dossier-header track-risk">
+          <div>
+            <div id="step-kicker" class="step-kicker">Step 1 of 12 · Business &amp; Credit Risk</div>
+            <h2 id="step-title" class="step-title">Origination</h2>
+            <p id="step-subtitle" class="step-subtitle">Branch, RM, digital lead</p>
+          </div>
+          <span id="step-owner-badge" class="owner-pill">Owner: Maker</span>
+        </header>
+
+        <div id="role-guard-banner" class="role-guard-banner" hidden></div>
+
+        <form id="step-form" class="dossier-body" novalidate>
+          <!-- STEP 1: Origination -->
+          <div class="step-page" data-step="1">
+            <div class="form-grid">
+              <div class="field">
+                <label for="s1-channel">Origination Channel</label>
+                <select id="s1-channel" required>
+                  <option value="branch">Branch Counter</option>
+                  <option value="mobile_field">Mobile Field Officer (Offline-First)</option>
+                  <option value="partner">Partner MFI / Referral</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="s1-branch">Branch Name</label>
+                <input id="s1-branch" type="text" value="Phnom Penh Main Branch" required />
+              </div>
+              <div class="field">
+                <label for="s1-principal">Requested Principal (USD)</label>
+                <input id="s1-principal" type="number" step="0.01" min="50" value="1500" required />
+              </div>
+              <div class="field">
+                <label for="s1-tenor">Tenor (Months)</label>
+                <input id="s1-tenor" type="number" min="1" max="60" value="12" required />
+              </div>
+              <div class="field">
+                <label for="s1-rate">Annual Interest Rate (%)</label>
+                <input id="s1-rate" type="number" step="0.1" min="1" value="18.0" required />
+              </div>
+              <div class="field">
+                <label for="s1-repay-type">Repayment Method</label>
+                <select id="s1-repay-type" required>
+                  <option value="declining">Declining Balance (Annuity)</option>
+                  <option value="flat">Flat Rate</option>
+                </select>
+              </div>
+              <div class="field field-full">
+                <label for="s1-purpose">Loan Purpose</label>
+                <input id="s1-purpose" type="text" value="Agricultural equipment &amp; working capital" required />
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 2: Application & KYC -->
+          <div class="step-page" data-step="2" hidden>
+            <div class="form-grid">
+              <div class="field">
+                <label for="s2-fullname">Borrower Full Name</label>
+                <input id="s2-fullname" type="text" value="Sokha Chan" required />
+              </div>
+              <div class="field">
+                <label for="s2-nid">National ID / Passport</label>
+                <input id="s2-nid" type="text" value="KH-2026-9901" required />
+              </div>
+              <div class="field">
+                <label for="s2-phone">Mobile Phone</label>
+                <input id="s2-phone" type="tel" value="+855 12 889 100" required />
+              </div>
+              <div class="field">
+                <label for="s2-province">Province</label>
+                <input id="s2-province" type="text" value="Kampong Cham" required />
+              </div>
+              <div class="field">
+                <label for="s2-income">Verified Monthly Income (USD)</label>
+                <input id="s2-income" type="number" step="0.01" min="1" value="950" required />
+              </div>
+              <div class="field">
+                <label for="s2-debt">Existing Monthly Debt (USD)</label>
+                <input id="s2-debt" type="number" step="0.01" min="0" value="40" required />
+              </div>
+              <div class="field field-full">
+                <label>KYC Document Verification &amp; Consent</label>
+                <div class="check-group">
+                  <label class="check-item"><input id="s2-doc-id" type="checkbox" checked /> National ID</label>
+                  <label class="check-item"><input id="s2-doc-income" type="checkbox" checked /> Income Proof</label>
+                  <label class="check-item"><input id="s2-doc-residence" type="checkbox" checked /> Residence Certificate</label>
+                  <label class="check-item"><input id="s2-consent" type="checkbox" checked /> Borrower Consent Signed</label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 3: Bureau & AML Check -->
+          <div class="step-page" data-step="3" hidden>
+            <div class="form-grid">
+              <div class="field">
+                <label for="s3-cbc-score">CBC Credit Bureau Score (300–850)</label>
+                <input id="s3-cbc-score" type="number" min="300" max="850" value="725" required />
+              </div>
+              <div class="field">
+                <label for="s3-cbc-status">CBC Bureau Status</label>
+                <select id="s3-cbc-status" required>
+                  <option value="clear">Clear — Active History Good</option>
+                  <option value="adverse">Adverse — Delinquency Found</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="s3-aml">AML / Sanctions Screening</label>
+                <select id="s3-aml" required>
+                  <option value="clear">Clear — No Sanctions / PEP Match</option>
+                  <option value="flagged">Flagged — Manual Compliance Review</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="s3-blacklist">Internal Blacklist Check</label>
+                <select id="s3-blacklist" required>
+                  <option value="clear">Clear — Not Listed</option>
+                  <option value="matched">Matched — Blacklisted</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="s3-decision">Screening Decision</label>
+                <select id="s3-decision" required>
+                  <option value="clear">Clear to Proceed</option>
+                  <option value="reject">Reject on Compliance / Bureau</option>
+                </select>
+              </div>
+              <div class="field field-full">
+                <label for="s3-notes">Bureau &amp; Blacklist Check Notes</label>
+                <textarea id="s3-notes" rows="2">CBC, AML, and blacklist checks passed.</textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 4: Credit Appraisal -->
+          <div class="step-page" data-step="4" hidden>
+            <div class="form-grid">
+              <div class="field">
+                <label for="s4-strategy">Scoring Strategy</label>
+                <select id="s4-strategy" required>
+                  <option value="StandardDTI">Standard DTI (v1.0)</option>
+                  <option value="AgriSeasonal">Agri-Seasonal Income (v2.0)</option>
+                  <option value="GroupSolidarity">Group Solidarity Guarantee (v1.5)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="s4-income">Gross Monthly Income (USD)</label>
+                <input id="s4-income" type="number" step="0.01" min="1" value="650" required />
+              </div>
+              <div class="field">
+                <label for="s4-expenses">Monthly Operating Expenses (USD)</label>
+                <input id="s4-expenses" type="number" step="0.01" min="0" value="220" required />
+              </div>
+              <div class="field">
+                <label for="s4-debt">Existing Monthly Debt (USD)</label>
+                <input id="s4-debt" type="number" step="0.01" min="0" value="40" required />
+              </div>
+            </div>
+            <div class="data-strip" style="margin-top: 1rem;">
+              <div class="data-cell">
+                <div class="data-label">Net Cash Flow</div>
+                <div id="s4-net-cf" class="data-value num">—</div>
+              </div>
+              <div class="data-cell">
+                <div class="data-label">Estimated DSCR</div>
+                <div id="s4-dscr" class="data-value num">—</div>
+              </div>
+              <div class="data-cell">
+                <div class="data-label">Estimated DTI</div>
+                <div id="s4-dti" class="data-value num">—</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 5: Credit Approval -->
+          <div class="step-page" data-step="5" hidden>
+            <div class="data-strip">
+              <div class="data-cell">
+                <div class="data-label">Originating Maker</div>
+                <div id="s5-maker-id" class="data-value num">—</div>
+              </div>
+              <div class="data-cell">
+                <div class="data-label">Authority Tier</div>
+                <div id="s5-tier" class="data-value">—</div>
+              </div>
+              <div class="data-cell">
+                <div class="data-label">Appraisal Metrics</div>
+                <div id="s5-metrics" class="data-value num">—</div>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="s5-decision">Checker Credit Decision</label>
+                <select id="s5-decision" required>
+                  <option value="approved">Approve Loan Application</option>
+                  <option value="rejected">Reject Application</option>
+                </select>
+              </div>
+              <div class="field field-full">
+                <label for="s5-comments">Approval / Rejection Rationale</label>
+                <textarea id="s5-comments" rows="2" required>Approved under dual-control Maker-Checker authority.</textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 6: Offer & Agreement -->
+          <div class="step-page" data-step="6" hidden>
+            <div class="form-grid">
+              <div class="field">
+                <label for="s6-rate">Approved Interest Rate (%)</label>
+                <input id="s6-rate" type="number" step="0.1" min="1" value="18.0" required />
+              </div>
+              <div class="field">
+                <label for="s6-fee">Origination Fee (%)</label>
+                <input id="s6-fee" type="number" step="0.1" min="0" value="1.5" required />
+              </div>
+              <div class="field">
+                <label for="s6-repay-type">Repayment Method</label>
+                <select id="s6-repay-type" required>
+                  <option value="declining">Declining Balance (Annuity)</option>
+                  <option value="flat">Flat Rate</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="s6-contract-ref">Offer / Contract Reference</label>
+                <input id="s6-contract-ref" type="text" value="CTR-2026-001" required />
+              </div>
+              <div class="field">
+                <label for="s6-signed-date">Execution Date</label>
+                <input id="s6-signed-date" type="date" value="2026-12-29" required />
+              </div>
+              <div class="field field-full">
+                <label class="check-item"><input id="s6-accepted" type="checkbox" checked /> Borrower accepted Terms, Key Facts Statement, and signed Loan Agreement</label>
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 7: Collateral Set-Up -->
+          <div class="step-page" data-step="7" hidden>
+            <div class="form-grid">
+              <div class="field">
+                <label for="s7-asset-type">Collateral / Guarantee Type</label>
+                <input id="s7-asset-type" type="text" value="Land Title / Hard Title" required />
+              </div>
+              <div class="field">
+                <label for="s7-valuation">Appraised Valuation (USD)</label>
+                <input id="s7-valuation" type="number" step="0.01" min="1" value="3000" required />
+              </div>
+              <div class="field">
+                <label for="s7-title-ref">Title / Deed Reference</label>
+                <input id="s7-title-ref" type="text" value="TITLE-2026-001" required />
+              </div>
+              <div class="field">
+                <label for="s7-lien">Lien Perfection Status</label>
+                <select id="s7-lien" required>
+                  <option value="perfected">Perfected — Lien Registered</option>
+                  <option value="pending">Pending Registration</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 8: Account Booking (FLEXCUBE) -->
+          <div class="step-page" data-step="8" hidden>
+            <div class="form-grid">
+              <div class="field">
+                <label for="s8-fc-acc">FLEXCUBE Loan Account #</label>
+                <input id="s8-fc-acc" type="text" value="FC-MFI-2026-001" required />
+              </div>
+              <div class="field">
+                <label for="s8-gl-code">Core Banking GL Product Code</label>
+                <input id="s8-gl-code" type="text" value="MFI-GL-101" required />
+              </div>
+              <div class="field">
+                <label for="s8-branch">Booking Branch Code</label>
+                <input id="s8-branch" type="text" value="001-HQ" required />
+              </div>
+              <div class="field">
+                <label for="s8-value-date">Value Date</label>
+                <input id="s8-value-date" type="date" value="2026-12-29" required />
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 9: Disbursement & Schedule -->
+          <div class="step-page" data-step="9" hidden>
+            <div class="form-grid">
+              <div class="field">
+                <label for="s9-channel">Disbursement Channel</label>
+                <select id="s9-channel" required>
+                  <option value="BANK_TRANSFER">Bank Transfer (NBC Bakong / ACH)</option>
+                  <option value="BRANCH_CASH">Branch Cash Teller</option>
+                  <option value="MOBILE_WALLET">Mobile Wallet</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="s9-ref">Transfer Reference</label>
+                <input id="s9-ref" type="text" value="TXN-2026-001" required />
+              </div>
+              <div class="field">
+                <label for="s9-date">Disbursement Date</label>
+                <input id="s9-date" type="date" value="2026-12-29" required />
+              </div>
+              <div class="field">
+                <label for="s9-repay-type">Schedule Method</label>
+                <select id="s9-repay-type" required>
+                  <option value="declining">Declining Balance (Annuity)</option>
+                  <option value="flat">Flat Rate</option>
+                </select>
+              </div>
+            </div>
+            <div id="s9-schedule-wrap" class="table-wrap" hidden>
+              <table>
+                <thead>
+                  <tr>
+                    <th class="num">#</th>
+                    <th>Due Date</th>
+                    <th class="num">Principal</th>
+                    <th class="num">Interest</th>
+                    <th class="num">Installment</th>
+                    <th class="num">Balance After</th>
+                  </tr>
+                </thead>
+                <tbody id="s9-schedule-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- STEP 10: Repayment & Accounting -->
+          <div class="step-page" data-step="10" hidden>
+            <div class="data-strip">
+              <div class="data-cell">
+                <div class="data-label">Total Payable</div>
+                <div id="s10-total-payable" class="data-value num">—</div>
+              </div>
+              <div class="data-cell">
+                <div class="data-label">Total Paid</div>
+                <div id="s10-total-paid" class="data-value num">—</div>
+              </div>
+              <div class="data-cell">
+                <div class="data-label">Outstanding Balance</div>
+                <div id="s10-outstanding" class="data-value num">—</div>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="s10-inst-no">Installment # to Pay</label>
+                <input id="s10-inst-no" type="number" min="1" value="1" required />
+              </div>
+              <div class="field">
+                <label for="s10-amount">Payment Amount (USD)</label>
+                <input id="s10-amount" type="number" step="0.01" min="1" value="229.20" required />
+              </div>
+              <div class="field field-full">
+                <label for="s10-channel">Repayment Channel</label>
+                <select id="s10-channel" required>
+                  <option value="offline_field_receipt">Offline Field Receipt (HMAC Signed)</option>
+                  <option value="branch_teller">Branch Teller</option>
+                  <option value="bakong_qr">Bakong KHQR</option>
+                </select>
+              </div>
+              <div class="field field-full">
+                <div class="footer-actions">
+                  <button type="button" id="s10-capture-btn" class="btn btn-outline btn-sm">Capture Installment Payment</button>
+                  <button type="button" id="s10-pay-full-btn" class="btn btn-outline btn-sm">Pay Off Remaining Balance</button>
+                  <button type="button" id="s10-overdue-btn" class="btn btn-outline btn-sm">Simulate Overdue (95 DPD)</button>
+                </div>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="num">#</th>
+                    <th>Due Date</th>
+                    <th class="num">Installment</th>
+                    <th class="num">Paid</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="s10-schedule-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- STEP 11: Monitoring & NPL -->
+          <div class="step-page" data-step="11" hidden>
+            <div class="form-grid">
+              <div class="field">
+                <label for="s11-dpd">Days Past Due (DPD)</label>
+                <input id="s11-dpd" type="number" min="0" value="0" required />
+              </div>
+              <div class="field">
+                <label for="s11-class">NBC Risk Classification</label>
+                <select id="s11-class" required>
+                  <option value="PERFORMING">Performing (Standard)</option>
+                  <option value="SPECIAL_MENTION">Special Mention (31–60 DPD)</option>
+                  <option value="SUBSTANDARD">Substandard (61–90 DPD)</option>
+                  <option value="LOSS_NPL">Loss / NPL (90+ DPD)</option>
+                </select>
+              </div>
+              <div class="field field-full">
+                <label for="s11-notes">Monitoring &amp; Provisioning Notes</label>
+                <textarea id="s11-notes" rows="2">Portfolio aging &amp; NBC provisioning classification reviewed.</textarea>
+              </div>
+            </div>
+            <div class="data-strip" style="margin-top: 1rem;">
+              <div class="data-cell">
+                <div class="data-label">Aging Bucket</div>
+                <div id="s11-bucket" class="data-value">—</div>
+              </div>
+              <div class="data-cell">
+                <div class="data-label">Provision Rate</div>
+                <div id="s11-prov-pct" class="data-value num">—</div>
+              </div>
+              <div class="data-cell">
+                <div class="data-label">Remaining Principal</div>
+                <div id="s11-outstanding" class="data-value num">—</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 12: Close / Release / Recover -->
+          <div class="step-page" data-step="12" hidden>
+            <div class="data-strip">
+              <div class="data-cell">
+                <div class="data-label">Loan Status</div>
+                <div id="s12-status" class="data-value">—</div>
+              </div>
+              <div class="data-cell">
+                <div class="data-label">Workflow Outcome</div>
+                <div id="s12-outcome" class="data-value">—</div>
+              </div>
+              <div class="data-cell">
+                <div class="data-label">Steps Completed</div>
+                <div id="s12-completed" class="data-value num">—</div>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="s12-resolution">Final Resolution Outcome</label>
+                <select id="s12-resolution" required>
+                  <option value="close_release">Paid Off — Close Loan &amp; Release Collateral</option>
+                  <option value="recover_enforce">NPL Write-Off / Collateral Recovery</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="s12-ref">Lien Release / Recovery Ref</label>
+                <input id="s12-ref" type="text" value="REL-2026-001" required />
+              </div>
+              <div class="field">
+                <label for="s12-recovery">Recovery Amount (USD)</label>
+                <input id="s12-recovery" type="number" step="0.01" min="0" value="0" />
+              </div>
+              <div class="field field-full">
+                <label for="s12-notes">Closure / Recovery Remarks</label>
+                <textarea id="s12-notes" rows="2">Final lifecycle closure verified by Checker.</textarea>
+              </div>
+            </div>
+          </div>
+        </form>
+
+        <footer class="dossier-footer">
+          <button type="button" id="btn-back" class="btn btn-outline">← Back</button>
+          <span id="footer-status" class="footer-status" aria-live="polite"></span>
+          <div class="footer-actions">
+            <button type="button" id="btn-secondary-action" class="btn btn-outline" hidden></button>
+            <button type="button" id="btn-next" class="btn btn-primary">Save &amp; Next: Application &amp; KYC →</button>
+          </div>
+        </footer>
+      </article>
+    </section>
+  </main>
+
+  <!-- Audit Drawer -->
+  <div id="audit-drawer" class="drawer-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="audit-title">
+    <div class="drawer-panel">
+      <div class="drawer-header">
+        <h3 id="audit-title">Tamper-Evident Audit Ledger</h3>
+        <button type="button" id="btn-close-audit" class="btn btn-outline btn-sm">Close</button>
+      </div>
+      <div class="drawer-body">
+        <p id="audit-summary" class="note-line">Loading hash-chain verification...</p>
+        <div class="footer-actions" style="margin-bottom: 0.75rem;">
+          <button type="button" id="audit-verify-btn" class="btn btn-outline btn-sm">Verify Chain</button>
+          <button type="button" id="audit-tamper-btn" class="btn btn-outline btn-sm">Simulate Tamper</button>
+          <button type="button" id="audit-reset-btn" class="btn btn-outline btn-sm">Reset Demo DB</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="num">Seq</th>
+                <th>Actor</th>
+                <th>Action</th>
+                <th>Entity</th>
+                <th>Hash</th>
+              </tr>
+            </thead>
+            <tbody id="audit-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/api.js?v=2"></script>
+  <script src="/js/app.js?v=2"></script>
+</body>
+</html>

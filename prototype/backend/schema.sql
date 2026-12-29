@@ -199,6 +199,19 @@ CREATE TABLE IF NOT EXISTS tbl_sync_idempotency (
     processed_at    TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS tbl_loan_workflow (
+    loan_id         TEXT PRIMARY KEY REFERENCES tbl_loans(loan_id) ON DELETE CASCADE,
+    current_step    INTEGER NOT NULL DEFAULT 1 CHECK (current_step >= 1 AND current_step <= 12),
+    completed_step  INTEGER NOT NULL DEFAULT 0 CHECK (completed_step >= 0 AND completed_step <= 12),
+    maker_id        TEXT NOT NULL,
+    checker_id      TEXT,
+    outcome         TEXT NOT NULL DEFAULT 'in_progress'
+                    CHECK (outcome IN ('in_progress', 'rejected', 'closed_released', 'recovered_enforced')),
+    stage_data_json TEXT NOT NULL DEFAULT '{}',
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_borrowers_group ON tbl_borrowers(group_id);
 CREATE INDEX IF NOT EXISTS idx_guarantees_group ON tbl_group_guarantees(group_id);
 CREATE INDEX IF NOT EXISTS idx_loans_borrower ON tbl_loans(borrower_id);
